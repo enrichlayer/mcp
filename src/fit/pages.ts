@@ -1,6 +1,6 @@
 import type { V3Result } from "../client.js";
 import { compact } from "./compact.js";
-import { encodeCursor, fingerprint, readCursor, repeatArgs, type Cursor, type Kind } from "./cursor.js";
+import { CURSOR_VERSION, encodeCursor, fingerprint, readCursor, repeatArgs, type Cursor, type Kind } from "./cursor.js";
 
 export interface MoreEntry {
   items?: number;
@@ -208,7 +208,7 @@ function countPages(value: unknown[] | string, cursor: Cursor, budget: number): 
 
 function entryMaker(kind: Kind, argsFor: (path: string) => Cursor["a"], budget: number, bindings?: string[]): EntryFor {
   return (path, value) => {
-    const cursor: Cursor = { v: 1, t: kind, a: argsFor(path), p: path, o: 0, ...(bindings && { i: bindings }) };
+    const cursor: Cursor = { v: CURSOR_VERSION, t: kind, a: argsFor(path), p: path, o: 0, ...(bindings && { i: bindings }) };
     const text = encodeCursor(cursor);
     if (!readCursor(text)) return null;
     return {
@@ -239,7 +239,7 @@ export function isWithin(value: unknown, budget: number): boolean {
 }
 
 function gonePage(cursor: Cursor, gone: { gone: string; bindings: string[] }, money: Money): Page {
-  const restart: Cursor = { v: 1, t: cursor.t, a: cursor.a, p: gone.gone, o: 0, ...(gone.bindings.length > 0 && { i: gone.bindings }) };
+  const restart: Cursor = { v: CURSOR_VERSION, t: cursor.t, a: cursor.a, p: gone.gone, o: 0, ...(gone.bindings.length > 0 && { i: gone.bindings }) };
   return { path: shown(cursor.p), from: cursor.o, nextCursor: null, ...money, changed: true, restartCursor: encodeCursor(restart), note: ITEM_GONE_NOTE };
 }
 
@@ -248,7 +248,7 @@ export function nextPage(fresh: V3Result, cursor: Cursor, { budget }: { budget: 
   const found = locate(fresh.data, cursor.p, cursor.i);
   const here: Cursor = { ...cursor, p: found.path };
   if ("gone" in found) return gonePage(here, found, money);
-  const restart = encodeCursor({ v: 1, t: here.t, a: here.a, p: here.p, o: 0, ...(here.i && { i: here.i }) });
+  const restart = encodeCursor({ v: CURSOR_VERSION, t: here.t, a: here.a, p: here.p, o: 0, ...(here.i && { i: here.i }) });
   const changedSince = (isChanged: boolean): Extra => (isChanged ? { changed: true, restartCursor: restart, note: CHANGED_NOTE } : {});
   if (found.value === null) return { path: shown(here.p), from: 0, nextCursor: null, ...money, ...changedSince(cursor.o > 0) };
   const value = compact(found.value);

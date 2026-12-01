@@ -15,8 +15,10 @@ export const KIND_PATHS = {
 export type Kind = keyof typeof KIND_PATHS;
 export type CursorArgs = Record<string, string | number>;
 
+export const CURSOR_VERSION = 2;
+
 export interface Cursor {
-  v: 1;
+  v: typeof CURSOR_VERSION;
   t: Kind;
   a: CursorArgs;
   p: string;
@@ -106,7 +108,9 @@ export function repeatArgs(kind: Kind, firstArgs: Record<string, unknown>, data:
   if (kind !== "p" && kind !== "c") return pick(Object.keys(v3Params[KIND_PATHS[kind]]));
   const sections = sectionsOf(kind, path);
   const asked = sections.filter((name) => firstArgs[name] === "include");
-  const include = Object.fromEntries((asked.length > 0 ? asked : sections).map((name) => [name, "include"]));
+  // When the first call asked for none of them (the API returned the field unasked, for example from a cached
+  // record), a page repeats the call with one section, not with every section that could reveal the field.
+  const include = Object.fromEntries((asked.length > 0 ? asked : sections.slice(0, 1)).map((name) => [name, "include"]));
   const withSection = (identifier: CursorArgs): CursorArgs => ({ ...identifier, ...include });
   const given = withSection(pick(IDENTIFIERS[kind]));
   return returnedIdentifiers(kind, data).map(withSection).find((args) => hasValidArgs({ t: kind, a: args, p: path })) ?? given;
@@ -118,7 +122,7 @@ export function encodeCursor(cursor: Cursor): string {
 
 const cursorSchema = z
   .object({
-    v: z.literal(1),
+    v: z.literal(CURSOR_VERSION),
     t: z.enum(Object.keys(KIND_PATHS) as [Kind, ...Kind[]]),
     a: z.record(z.string(), z.union([z.string(), z.number()])),
     p: z.string().max(500),
@@ -141,14 +145,24 @@ function hasValidArgs({ t, a, p }: Pick<Cursor, "t" | "a" | "p">): boolean {
   return identifiers.length === 1 && (sections.length <= 1 || sections.every((name) => revealing.includes(name)));
 }
 
-export function readCursor(text: string): Cursor | null {
-  if (!/^[A-Za-z0-9_-]+$/.test(text)) return null;
-  let parsed: unknown;
+function decodeCursor(text: string): unknown {
+  if (!/^[A-Za-z0-9_-]+$/.test(text)) return undefined;
   try {
-    parsed = JSON.parse(Buffer.from(text, "base64url").toString("utf8"));
+    return JSON.parse(Buffer.from(text, "base64url").toString("utf8"));
   } catch {
-    return null;
+    return undefined;
   }
+}
+
+// A cursor from the server that spoke the v3 0.2.0 contract: its paths and arguments name fields that no longer exist.
+export function isOutdatedCursor(text: string): boolean {
+  const parsed = decodeCursor(text);
+  return typeof parsed === "object" && parsed !== null && (parsed as { v?: unknown }).v === 1;
+}
+
+export function readCursor(text: string): Cursor | null {
+  const parsed = decodeCursor(text);
+  if (parsed === undefined) return null;
   const result = cursorSchema.safeParse(parsed);
   if (!result.success) return null;
   const cursor = result.data as Cursor;

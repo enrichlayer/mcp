@@ -4,7 +4,7 @@ import { CACHE_ONLY_MAX_AGE_SECONDS, MAX_INPUT_CHARS, PAGE_BYTES } from "../buil
 import { compact } from "../build/fit/compact.js";
 import { encodeCursor, readCursor, SECTIONS } from "../build/fit/cursor.js";
 import { v3Params } from "../build/generated/v3-params.js";
-import { INVALID_CURSOR } from "../build/tools/definitions.js";
+import { INVALID_CURSOR, OUTDATED_CURSOR } from "../build/tools/definitions.js";
 import { bigCompany, bigPerson } from "./big-answers.mjs";
 import { connectMcp, headers, startApi, testClient } from "./helpers.mjs";
 
@@ -81,7 +81,7 @@ test("a page tells what the repeat call was charged", async (t) => {
 
 test("a broken or tampered cursor is refused without calling the API", async (t) => {
   const { api, client } = await setup(t, () => ({ body: bigCompany() }));
-  const tampered = encodeCursor({ v: 1, t: "c", a: { url: COMPANY_URL, maxAgeSeconds: 0 }, p: "locations", o: 0 });
+  const tampered = encodeCursor({ v: 2, t: "c", a: { url: COMPANY_URL, maxAgeSeconds: 0 }, p: "locations", o: 0 });
 
   const broken = await client.callTool({ name: "get_more", arguments: { cursor: "not-a-cursor!" } });
   const live = await client.callTool({ name: "get_more", arguments: { cursor: tampered } });
@@ -157,17 +157,18 @@ test("a company URL longer than the limit is refused before the call", async (t)
 
 test("a page of a social link repeats the lookup with socialLink, without which the API leaves the links out", async (t) => {
   const person = bigPerson({ roles: 3, posts: 0, related: 0 });
-  const socialLinks = { linkedinUrl: "https://www.linkedin.com/in/jane-example", twitterUrl: "https://x.com/jane_example", websiteUrl: `https://jane.example.com/?ref=${"w".repeat(30000)}` };
+  const socialLinks = { linkedinUrl: "https://www.linkedin.com/in/jane-example", twitterUrl: "https://x.com/jane_example" };
+  const websiteUrl = `https://jane.example.com/?ref=${"w".repeat(30000)}`;
   const { api, client } = await setup(t, (request, n) => {
     const withLinks = request.query.socialLink === "include";
     return {
-      body: { ...person, contactInformation: { ...person.contactInformation, socialLinks: withLinks ? socialLinks : null } },
+      body: { ...person, websiteUrl: withLinks ? websiteUrl : null, contactInformation: { ...person.contactInformation, socialLinks: withLinks ? socialLinks : null } },
       headers: headers(withLinks ? 2 : 1, `req-${n}`),
     };
   });
 
   const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example", socialLink: "include" } });
-  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["contactInformation.socialLinks.websiteUrl"].cursor } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["websiteUrl"].cursor } });
 
   assert.equal(api.requests[1].query.socialLink, "include");
   assert.equal(page.isError, undefined, page.content?.[0]?.text);
@@ -371,8 +372,8 @@ const SECTION_FIELDS = [
   ["p", "developerProfile", "developerProfile.github.languages", manyOf(2000, (i) => `Example language ${i}`)],
   ["p", "activities", "activities.posts", manyOf(300, (i) => ({ title: `Post ${i}: ${"an example thought ".repeat(5)}` }))],
   ["c", "funding", "funding.rounds", manyOf(400, (i) => ({ fundingType: "Series A", moneyRaised: 1000000 + i, announcedDate: "2026-01-01" }))],
-  ["c", "exits", "exits", manyOf(900, (i) => ({ name: `Exit ${i} of the example company` }))],
-  ["c", "acquisitions", "acquisitions.acquired", manyOf(400, (i) => ({ name: `Acquired company ${i} of the example` }))],
+  ["c", "exits", "exits", manyOf(900, (i) => ({ company: { name: `Exit ${i} of the example company` } }))],
+  ["c", "acquisitions", "acquisitions.acquired", manyOf(400, (i) => ({ company: { name: `Acquired company ${i} of the example` }, announcedDate: "2026-01-01" }))],
   ["c", "extra", "contactInformation.socialLinks.crunchbaseUrl", longText("https://www.crunchbase.com/organization/example-corp?ref=")],
   ["c", "extra", "slug.crunchbase", longText("example-corp-")],
   ["c", "extra", "contactInformation.emails", manyOf(600, (i) => ({ email: `contact.${i}@example.com` }))],
@@ -417,17 +418,19 @@ for (const [kind, param, path, value] of SECTION_FIELDS) {
     const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more[path].cursor } });
 
     assert.equal(api.requests[1].query[param], "include");
+    const sections = sectionParams(kind === "p" ? "/v3/person" : "/v3/company");
+    assert.deepEqual(Object.keys(api.requests[1].query).filter((name) => sections.includes(name)), [param], "only the section that reveals the field is repeated");
     assert.equal(page.isError, undefined, page.content?.[0]?.text);
     assert.equal(page.structuredContent.path, path);
   });
 }
 
 test("a page read with socialLink shows what the repeat call was charged", async (t) => {
-  const data = withValueAt(bigPerson({ roles: 3, posts: 0, related: 0 }), "contactInformation.socialLinks", { twitterUrl: "https://x.com/jane_example", websiteUrl: longText("https://jane.example.com/?ref=") });
+  const data = withValueAt(bigPerson({ roles: 3, posts: 0, related: 0 }), "websiteUrl", longText("https://jane.example.com/?ref="));
   const { client } = await setup(t, (request, n) => ({ body: honoring("p", data, request.query), headers: headers(request.query.socialLink === "include" ? 2 : 1, `req-${n}`) }));
 
   const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example", socialLink: "include" } });
-  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["contactInformation.socialLinks.websiteUrl"].cursor } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["websiteUrl"].cursor } });
 
   assert.equal(first.structuredContent.creditCost, 2);
   assert.equal(page.structuredContent.creditCost, 2);
@@ -511,4 +514,27 @@ test("every cursor given out for an identifier at the limit or written oddly is 
     assert.ok(pages.length > 0, JSON.stringify(args));
     assert.deepEqual(identities, identities.map(() => identities[0]), JSON.stringify(args));
   }
+});
+
+test("a cursor from the 0.2.0 server is refused before the API is called, with the reason", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: {} }));
+  const old = encodeCursor({ v: 1, t: "p", a: { profile: "jane-example", workEmail: "include" }, p: "contactInformation.emails.work", o: 40 });
+
+  const result = await client.callTool({ name: "get_more", arguments: { cursor: old } });
+
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text, OUTDATED_CURSOR);
+  assert.equal(api.requests.length, 0);
+});
+
+test("emails returned without being asked for are paged with one email section, not both", async (t) => {
+  const emails = manyOf(600, (i) => ({ email: `jane.${i}@example.com`, validity: "valid", type: "personal" }));
+  const data = withValueAt(bigPerson({ roles: 3, posts: 0, related: 0 }), "contactInformation.emails", emails);
+  const { api, client } = await setup(t, (_, n) => ({ body: data, headers: headers(1, `req-${n}`) }));
+
+  const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example" } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["contactInformation.emails"].cursor } });
+
+  assert.equal(page.isError, undefined, page.content?.[0]?.text);
+  assert.deepEqual(Object.keys(api.requests[1].query).filter((name) => name !== "profile" && name !== "maxAgeSeconds"), ["personalEmail"]);
 });

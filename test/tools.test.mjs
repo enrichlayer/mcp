@@ -13,7 +13,7 @@ const TOOL_NAMES = [
 ];
 const PERSON = {
   fullName: "Jane Example",
-  contactInformation: { emails: { work: [{ email: "jane@example.com", validity: "valid" }] } },
+  contactInformation: { emails: [{ email: "jane@example.com", validity: "valid", type: "work" }] },
 };
 
 async function setup(t, respond) {
@@ -209,10 +209,28 @@ test("calls through MCP name the client in the user agent", async (t) => {
   assert.match(api.requests[0].headers["user-agent"], /^enrichlayer-mcp-v3\/\d+\.\d+\.\d+ \(test-client\)$/);
 });
 
-test("params the v3 spec does not define are not sent", async (t) => {
+test("a parameter the 0.3.0 contract renamed is refused before the API is called, naming the new one", async (t) => {
   const { api, client } = await setup(t, () => ({ body: {} }));
 
-  await client.callTool({ name: "validate_email", arguments: { email: "jane@example.com", unknownParam: "x" } });
+  const result = await client.callTool({
+    name: "get_company_profile",
+    arguments: { url: "https://www.linkedin.com/company/example-corp", fundingData: "include", exitData: "include" },
+  });
 
-  assert.deepEqual(api.requests[0].query, { email: "jane@example.com" });
+  assert.equal(result.isError, true);
+  assert.equal(
+    result.content[0].text,
+    "`fundingData` and `exitData` are not parameters of get_company_profile; `fundingData` is now `funding` and `exitData` is now `exits`. Nothing was looked up or charged.",
+  );
+  assert.equal(api.requests.length, 0);
+});
+
+test("an unknown parameter is refused before the API is called", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: PERSON }));
+
+  const result = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane", summary: "include" } });
+
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text, "`summary` is not a parameter of get_person_profile. Nothing was looked up or charged.");
+  assert.equal(api.requests.length, 0);
 });

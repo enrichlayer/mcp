@@ -56,8 +56,8 @@ export function bigPerson({ roles = 33, posts = 100, related = 40, slug = "jane-
     experience: Array.from({ length: roles }, (_, i) => ({
       title: `Role ${i}`,
       company: { name: `Example ${i}`, slug: { linkedin: `example-${i}`, twitter: null, facebook: null, crunchbase: null }, url: `https://www.linkedin.com/company/example-${i}`, websiteUrl: null, industries: [] },
-      startDate: { year: 2026 - i },
-      endDate: i === 0 ? null : { year: 2027 - i },
+      startDate: `${2026 - i}`,
+      endDate: i === 0 ? null : `${2027 - i}`,
       description: `Led the example work number ${i}. `.repeat(20),
       location: null,
     })),

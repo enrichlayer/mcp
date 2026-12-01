@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PAGE_BYTES } from "../build/config.js";
 import { compact } from "../build/fit/compact.js";
-import { encodeCursor, fingerprint, readCursor } from "../build/fit/cursor.js";
+import { encodeCursor, fingerprint, isOutdatedCursor, readCursor } from "../build/fit/cursor.js";
 import { CHANGED_NOTE, ITEM_GONE_NOTE, MORE_NOTE, firstPage, nextPage } from "../build/fit/pages.js";
 import { bigCompany, bigPerson } from "./big-answers.mjs";
 
@@ -177,7 +177,7 @@ function cutDeepIn(text, from) {
     return segment.call(this, input);
   };
   try {
-    const cursor = { v: 1, t: "c", a: COMPANY_ARGS, p: "description", o: from, h: fingerprint(text.slice(0, from)) };
+    const cursor = { v: 2, t: "c", a: COMPANY_ARGS, p: "description", o: from, h: fingerprint(text.slice(0, from)) };
     return { page: nextPage(answer({ description: text }), cursor, { budget: PAGE_BYTES }), seen };
   } finally {
     Intl.Segmenter.prototype.segment = segment;
@@ -209,12 +209,13 @@ test("a list of strings with quotes and line breaks is measured as written", () 
 });
 
 test("a tampered or broken cursor is refused", () => {
-  const good = { v: 1, t: "p", a: { profile: "jane-example", activities: "include" }, p: "activities.posts", o: 80, h: "AbCdEfGh" };
+  const good = { v: 2, t: "p", a: { profile: "jane-example", activities: "include" }, p: "activities.posts", o: 80, h: "AbCdEfGh" };
 
   assert.deepEqual(readCursor(encodeCursor(good)), good);
   for (const broken of [
     "not a cursor",
-    encodeCursor({ ...good, v: 2 }),
+    encodeCursor({ ...good, v: 3 }),
+    encodeCursor({ ...good, v: 1 }),
     encodeCursor({ ...good, extra: 1 }),
     encodeCursor({ ...good, a: { profile: "jane-example", activities: "include", workEmail: "include" } }),
     encodeCursor({ ...good, a: { profile: "jane-example", maxAgeSeconds: 0 } }),
@@ -238,7 +239,7 @@ test("a cursor into one item of a list never reads another item after the list s
   const first = firstPage(fresh, { kind: "p", args: { profile: "jane-example" }, budget: PAGE_BYTES });
   const item = nextPage(fresh, readCursor(first.more["experience"].cursor), { budget: PAGE_BYTES });
   const shifted = structuredClone(data);
-  shifted.experience.unshift({ title: "Advisor", company: "Example Advisory", startDate: { year: 2026 }, description: `Advisor work. ${"a".repeat(30000)}` });
+  shifted.experience.unshift({ title: "Advisor", company: "Example Advisory", startDate: "2026", description: `Advisor work. ${"a".repeat(30000)}` });
 
   const page = nextPage(answer(shifted), readCursor(item.more["experience.0.description"].cursor), { budget: PAGE_BYTES });
 
@@ -265,7 +266,7 @@ test("a cursor into an item that changed reads nothing from it and restarts from
   assert.equal(page.text, undefined);
   assert.equal(page.nextCursor, null);
   assert.equal(page.note, ITEM_GONE_NOTE);
-  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
+  assert.deepEqual(readCursor(page.restartCursor), { v: 2, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
 });
 
 test("a cursor into an item that is gone never reads another item", () => {
@@ -345,18 +346,18 @@ function personWithFirstPageOf(target, { about, socialLinks }) {
 }
 
 test("a first page of 24,001 bytes fits by moving a link whose move saves only its key and the objects it empties", () => {
-  const data = personWithFirstPageOf(PAGE_BYTES + 1, { about: "Builds example companies.", socialLinks: { websiteUrl: `https://jane.example.com/${"w".repeat(214)}` } });
+  const data = personWithFirstPageOf(PAGE_BYTES + 1, { about: "Builds example companies.", socialLinks: { twitterUrl: `https://x.com/${"w".repeat(225)}` } });
   const fresh = answer(data);
   assert.equal(bytes(firstPage(fresh, { kind: "p", args: LINKS_ARGS, budget: PAGE_BYTES + 1 })), PAGE_BYTES + 1);
 
   const page = firstPage(fresh, { kind: "p", args: LINKS_ARGS, budget: PAGE_BYTES });
 
   assert.ok(bytes(page) <= PAGE_BYTES, `first page is ${bytes(page)} bytes`);
-  assert.deepEqual(Object.keys(page.more), ["contactInformation.socialLinks.websiteUrl", "activities.posts"]);
+  assert.deepEqual(Object.keys(page.more), ["contactInformation.socialLinks.twitterUrl", "activities.posts"]);
 });
 
 test("a first page of exactly 24,000 bytes keeps its texts in data", () => {
-  const data = personWithFirstPageOf(PAGE_BYTES, { about: "Builds example companies.", socialLinks: { websiteUrl: `https://jane.example.com/${"w".repeat(214)}` } });
+  const data = personWithFirstPageOf(PAGE_BYTES, { about: "Builds example companies.", socialLinks: { twitterUrl: `https://x.com/${"w".repeat(225)}` } });
 
   const page = firstPage(answer(data), { kind: "p", args: LINKS_ARGS, budget: PAGE_BYTES });
 
@@ -365,7 +366,7 @@ test("a first page of exactly 24,000 bytes keeps its texts in data", () => {
 });
 
 test("when moving the longest text would not make a 24,001-byte first page smaller, a shorter one is moved", () => {
-  const socialLinks = { twitterUrl: "https://x.com/jane_example", websiteUrl: `https://jane.example.com/${"w".repeat(204)}` };
+  const socialLinks = { githubUrl: "https://github.com/jane-example", twitterUrl: `https://x.com/${"w".repeat(215)}` };
   const data = personWithFirstPageOf(PAGE_BYTES + 1, { about: `Builds example companies. ${"a".repeat(172)}`, socialLinks });
   const fresh = answer(data);
   assert.equal(bytes(firstPage(fresh, { kind: "p", args: LINKS_ARGS, budget: PAGE_BYTES + 1 })), PAGE_BYTES + 1);
@@ -397,7 +398,7 @@ test("a cursor into the only item of a list that became empty restarts from that
   assert.equal(page.changed, true);
   assert.equal(page.note, ITEM_GONE_NOTE);
   assert.equal(page.nextCursor, null);
-  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
+  assert.deepEqual(readCursor(page.restartCursor), { v: 2, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
   assert.equal(restart.items, 0);
   assert.deepEqual(restart.list, []);
   assert.equal(restart.nextCursor, null);
@@ -418,7 +419,7 @@ test("two levels down, a cursor whose outer list became empty restarts from that
   const restart = nextPage(answer(emptied), readCursor(page.restartCursor), { budget: PAGE_BYTES });
 
   assert.equal(page.changed, true);
-  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
+  assert.deepEqual(readCursor(page.restartCursor), { v: 2, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
   assert.deepEqual(restart.list, []);
   assert.equal(restart.nextCursor, null);
 });
@@ -475,7 +476,7 @@ test("a cursor into an item of a list that became null restarts from that list, 
   const restart = nextPage(answer(nulled), readCursor(page.restartCursor), { budget: PAGE_BYTES });
 
   assert.equal(page.changed, true);
-  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
+  assert.deepEqual(readCursor(page.restartCursor), { v: 2, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
   assert.deepEqual(restart, { path: "experience", from: 0, nextCursor: null, creditCost: 1, requestId: "0123456789abcdef0123456789abcdef" });
 });
 
@@ -498,7 +499,7 @@ test("two levels down, a cursor whose outer list became null restarts from that 
   const restart = nextPage(answer(nulled), readCursor(page.restartCursor), { budget: PAGE_BYTES });
 
   assert.equal(page.changed, true);
-  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
+  assert.deepEqual(readCursor(page.restartCursor), { v: 2, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
   assert.equal(restart.nextCursor, null);
 });
 
@@ -511,7 +512,7 @@ test("two levels down, a cursor whose inner list became null restarts from the o
   const restart = nextPage(answer(nulled), readCursor(page.restartCursor), { budget: PAGE_BYTES });
 
   assert.equal(page.changed, true);
-  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
+  assert.deepEqual(readCursor(page.restartCursor), { v: 2, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
   assert.deepEqual(restart.list, [{ title: "Director" }]);
 });
 
@@ -527,7 +528,7 @@ test("a list read from the middle that became null gives an empty last page mark
   assert.equal(last.nextCursor, null);
   assert.equal(last.changed, true);
   assert.equal(last.note, CHANGED_NOTE);
-  assert.deepEqual(readCursor(last.restartCursor), { v: 1, t: "c", a: { url: COMPANY_ARGS.url }, p: "companySize.employeeCountOverTime", o: 0 });
+  assert.deepEqual(readCursor(last.restartCursor), { v: 2, t: "c", a: { url: COMPANY_ARGS.url }, p: "companySize.employeeCountOverTime", o: 0 });
 });
 
 test("after the list shifts, a page gives the position where its item was found", () => {
@@ -540,4 +541,14 @@ test("after the list shifts, a page gives the position where its item was found"
   assert.equal(page.path, "experience.1.description");
   assert.equal(readCursor(page.nextCursor).p, "experience.1.description");
   assert.equal(page.text.startsWith("Director work."), true);
+});
+
+test("a cursor from the 0.2.0 server is told apart from a broken one", () => {
+  const old = { v: 1, t: "p", a: { profile: "jane-example", workEmail: "include" }, p: "contactInformation.emails.work", o: 40 };
+
+  assert.equal(readCursor(encodeCursor(old)), null);
+  assert.equal(isOutdatedCursor(encodeCursor(old)), true);
+  assert.equal(isOutdatedCursor(encodeCursor({ ...old, t: "c", a: { url: "https://www.linkedin.com/company/example-corp", fundingData: "include" }, p: "fundingData" })), true);
+  assert.equal(isOutdatedCursor("not a cursor"), false);
+  assert.equal(isOutdatedCursor(encodeCursor({ ...old, v: 2 })), false);
 });
