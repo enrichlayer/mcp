@@ -47,7 +47,7 @@ export const toolDefs: ToolDef[] = [
       "Look up one person by exactly one identifier: `profile` (LinkedIn profile URL or username), `email`, `twitter`, `facebook` or `github`.",
       "Optional sections add data to the answer and to the cost of the call: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`.",
       SECTIONS,
-      "`personalEmail` and `workEmail` return only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: \"include\"`: if `contactInformation.emails.work` is missing, no work email was found here, and find_work_emails with the person's name and company domain may still find candidates.",
+      "`personalEmail` and `workEmail` return only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: \"include\"`: if no entry in `contactInformation.emails` has `type: \"work\"`, no work email was found here, and find_work_emails with the person's name and company domain may still find candidates.",
       FRESHNESS,
       RESULT,
     ].join(" "),
@@ -64,7 +64,7 @@ export const toolDefs: ToolDef[] = [
     returns: "object",
     description: [
       "Look up a company by its LinkedIn company or showcase page URL (`url`).",
-      "Optional sections add data to the answer and to the cost of the call: `fundingData`, `exitData`, `acquisitions`, `extra`, `activities`.",
+      "Optional sections add data to the answer and to the cost of the call: `funding`, `exits`, `acquisitions`, `extra`, `activities`.",
       SECTIONS,
       FRESHNESS,
       RESULT,

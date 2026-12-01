@@ -68,7 +68,7 @@ test("a big company comes as a first page within the limit, with each list eithe
   assert.deepEqual(page.data.similarCompanies, compact(data).similarCompanies);
   assert.equal(page.data.affiliatedCompanies, undefined);
   assert.deepEqual(page.more["companySize.employeeCountOverTime"].items, 1500);
-  assert.deepEqual(Object.keys(page.data), ["summary", "name", "description", "specialties", "slug", "industries", "location", "locations", "companySize", "headcountGrowthMetrics", "contactInformation", "socialPresence", "similarCompanies", "meta"]);
+  assert.deepEqual(Object.keys(page.data), ["name", "websiteUrl", "description", "specialties", "slug", "industries", "location", "locations", "companySize", "headcountGrowthMetrics", "contactInformation", "socialPresence", "similarCompanies", "meta"]);
 });
 
 test("reading every page rebuilds the answer exactly, every page fits and pages counts them", () => {
@@ -90,7 +90,7 @@ test("the repeat asks for the person by LinkedIn username and only for the secti
   const first = firstPage(answer(bigPerson()), { kind: "p", args: { email: "jane@example.com", activities: "include", workEmail: "include" }, budget: PAGE_BYTES });
 
   const posts = readCursor(first.more["activities.posts"].cursor);
-  const work = readCursor(first.more["experience.work"].cursor);
+  const work = readCursor(first.more["experience"].cursor);
 
   assert.deepEqual(posts.a, { profile: "jane-example", activities: "include" });
   assert.deepEqual(work.a, { profile: "jane-example" });
@@ -130,16 +130,16 @@ test("a cursor past the end of a list that got shorter gives an empty last page"
 
 test("an item bigger than a page comes alone, with its long parts in its own more", () => {
   const data = bigPerson({ roles: 3 });
-  data.experience.work[1].description = "A very long description. ".repeat(3000);
-  data.experience.work[1].projects = Array.from({ length: 2000 }, (_, i) => `project ${i}`);
+  data.experience[1].description = "A very long description. ".repeat(3000);
+  data.experience[1].projects = Array.from({ length: 2000 }, (_, i) => `project ${i}`);
   const fresh = answer(data);
   const first = firstPage(fresh, { kind: "p", args: { profile: "jane-example" }, budget: PAGE_BYTES });
 
   const { rebuilt, pages } = readEverything(first, fresh);
 
-  const alone = pages.find((page) => page.path === "experience.work" && page.from === 1);
+  const alone = pages.find((page) => page.path === "experience" && page.from === 1);
   assert.equal(alone.list.length, 1);
-  assert.deepEqual(Object.keys(alone.more), ["experience.work.1.description", "experience.work.1.projects"]);
+  assert.deepEqual(Object.keys(alone.more), ["experience.1.description", "experience.1.projects"]);
   assert.deepEqual(rebuilt, compact(data));
   for (const page of pages) assert.ok(bytes(page) <= PAGE_BYTES);
 });
@@ -233,31 +233,31 @@ test("a tampered or broken cursor is refused", () => {
 
 test("a cursor into one item of a list never reads another item after the list shifts", () => {
   const data = bigPerson({ roles: 3 });
-  data.experience.work[0] = { ...data.experience.work[0], title: "Director", description: `Director work. ${"d".repeat(30000)}` };
+  data.experience[0] = { ...data.experience[0], title: "Director", description: `Director work. ${"d".repeat(30000)}` };
   const fresh = answer(data);
   const first = firstPage(fresh, { kind: "p", args: { profile: "jane-example" }, budget: PAGE_BYTES });
-  const item = nextPage(fresh, readCursor(first.more["experience.work"].cursor), { budget: PAGE_BYTES });
+  const item = nextPage(fresh, readCursor(first.more["experience"].cursor), { budget: PAGE_BYTES });
   const shifted = structuredClone(data);
-  shifted.experience.work.unshift({ title: "Advisor", company: "Example Advisory", startDate: { year: 2026 }, description: `Advisor work. ${"a".repeat(30000)}` });
+  shifted.experience.unshift({ title: "Advisor", company: "Example Advisory", startDate: { year: 2026 }, description: `Advisor work. ${"a".repeat(30000)}` });
 
-  const page = nextPage(answer(shifted), readCursor(item.more["experience.work.0.description"].cursor), { budget: PAGE_BYTES });
+  const page = nextPage(answer(shifted), readCursor(item.more["experience.0.description"].cursor), { budget: PAGE_BYTES });
 
   assert.ok(page.changed === true || page.text.startsWith("Director"), `got "${page.text.slice(0, 13)}" with changed: ${page.changed}`);
 });
 
 function directorDescriptionCursor() {
   const data = bigPerson({ roles: 3 });
-  data.experience.work[0] = { ...data.experience.work[0], title: "Director", description: `Director work. ${"d".repeat(30000)}` };
+  data.experience[0] = { ...data.experience[0], title: "Director", description: `Director work. ${"d".repeat(30000)}` };
   const fresh = answer(data);
   const first = firstPage(fresh, { kind: "p", args: { profile: "jane-example" }, budget: PAGE_BYTES });
-  const item = nextPage(fresh, readCursor(first.more["experience.work"].cursor), { budget: PAGE_BYTES });
-  return { data, cursor: readCursor(item.more["experience.work.0.description"].cursor) };
+  const item = nextPage(fresh, readCursor(first.more["experience"].cursor), { budget: PAGE_BYTES });
+  return { data, cursor: readCursor(item.more["experience.0.description"].cursor) };
 }
 
 test("a cursor into an item that changed reads nothing from it and restarts from its list", () => {
   const { data, cursor } = directorDescriptionCursor();
   const changed = structuredClone(data);
-  changed.experience.work[0].description = `Director work, rewritten. ${"e".repeat(30000)}`;
+  changed.experience[0].description = `Director work, rewritten. ${"e".repeat(30000)}`;
 
   const page = nextPage(answer(changed), cursor, { budget: PAGE_BYTES });
 
@@ -265,19 +265,19 @@ test("a cursor into an item that changed reads nothing from it and restarts from
   assert.equal(page.text, undefined);
   assert.equal(page.nextCursor, null);
   assert.equal(page.note, ITEM_GONE_NOTE);
-  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience.work", o: 0 });
+  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
 });
 
 test("a cursor into an item that is gone never reads another item", () => {
   const { data, cursor } = directorDescriptionCursor();
   const gone = structuredClone(data);
-  gone.experience.work.shift();
+  gone.experience.shift();
 
   const page = nextPage(answer(gone), cursor, { budget: PAGE_BYTES });
 
   assert.equal(page.changed, true);
   assert.equal(page.text, undefined);
-  assert.equal(readCursor(page.restartCursor).p, "experience.work");
+  assert.equal(readCursor(page.restartCursor).p, "experience");
 });
 
 test("a text item of a list is found again after the list shifts", () => {
@@ -298,7 +298,7 @@ test("a text item of a list is found again after the list shifts", () => {
 
 test("two levels down, a cursor still finds its item after the outer list shifts", () => {
   const data = bigPerson({ roles: 2 });
-  data.experience.work[0] = {
+  data.experience[0] = {
     title: "Director",
     projects: [
       { name: "Alpha", notes: `Alpha notes. ${"a".repeat(30000)}` },
@@ -307,12 +307,12 @@ test("two levels down, a cursor still finds its item after the outer list shifts
   };
   const fresh = answer(data);
   const first = firstPage(fresh, { kind: "p", args: { profile: "jane-example" }, budget: PAGE_BYTES });
-  const work = nextPage(fresh, readCursor(first.more["experience.work"].cursor), { budget: PAGE_BYTES });
-  const projects = nextPage(fresh, readCursor(work.more["experience.work.0.projects"].cursor), { budget: PAGE_BYTES });
+  const work = nextPage(fresh, readCursor(first.more["experience"].cursor), { budget: PAGE_BYTES });
+  const projects = nextPage(fresh, readCursor(work.more["experience.0.projects"].cursor), { budget: PAGE_BYTES });
   const shifted = structuredClone(data);
-  shifted.experience.work.unshift({ title: "Advisor", description: `Advisor work. ${"x".repeat(30000)}` });
+  shifted.experience.unshift({ title: "Advisor", description: `Advisor work. ${"x".repeat(30000)}` });
 
-  const page = nextPage(answer(shifted), readCursor(projects.more["experience.work.0.projects.0.notes"].cursor), { budget: PAGE_BYTES });
+  const page = nextPage(answer(shifted), readCursor(projects.more["experience.0.projects.0.notes"].cursor), { budget: PAGE_BYTES });
 
   assert.equal(page.changed, undefined);
   assert.equal(page.text.startsWith("Alpha notes."), true);
@@ -322,7 +322,7 @@ test("a cursor with a position that is not in its list reads nothing from anothe
   const { cursor } = directorDescriptionCursor();
   const data = bigPerson({ roles: 3 });
 
-  const page = nextPage(answer(data), { ...cursor, p: "experience.work.-1.description" }, { budget: PAGE_BYTES });
+  const page = nextPage(answer(data), { ...cursor, p: "experience.-1.description" }, { budget: PAGE_BYTES });
 
   assert.equal(page.changed, true);
   assert.equal(page.text, undefined);
@@ -379,17 +379,17 @@ test("when moving the longest text would not make a 24,001-byte first page small
 
 function onlyRoleDescriptionCursor() {
   const data = bigPerson({ roles: 1 });
-  data.experience.work[0].description = `Director work. ${"d".repeat(30000)}`;
+  data.experience[0].description = `Director work. ${"d".repeat(30000)}`;
   const fresh = answer(data);
   const first = firstPage(fresh, { kind: "p", args: { profile: "jane-example" }, budget: PAGE_BYTES });
-  const item = nextPage(fresh, readCursor(first.more["experience.work"].cursor), { budget: PAGE_BYTES });
-  return { data, cursor: readCursor(item.more["experience.work.0.description"].cursor) };
+  const item = nextPage(fresh, readCursor(first.more["experience"].cursor), { budget: PAGE_BYTES });
+  return { data, cursor: readCursor(item.more["experience.0.description"].cursor) };
 }
 
 test("a cursor into the only item of a list that became empty restarts from that list, and the restart gives an empty last page", () => {
   const { data, cursor } = onlyRoleDescriptionCursor();
   const emptied = structuredClone(data);
-  emptied.experience.work = [];
+  emptied.experience = [];
 
   const page = nextPage(answer(emptied), cursor, { budget: PAGE_BYTES });
   const restart = nextPage(answer(emptied), readCursor(page.restartCursor), { budget: PAGE_BYTES });
@@ -397,7 +397,7 @@ test("a cursor into the only item of a list that became empty restarts from that
   assert.equal(page.changed, true);
   assert.equal(page.note, ITEM_GONE_NOTE);
   assert.equal(page.nextCursor, null);
-  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience.work", o: 0 });
+  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
   assert.equal(restart.items, 0);
   assert.deepEqual(restart.list, []);
   assert.equal(restart.nextCursor, null);
@@ -406,19 +406,19 @@ test("a cursor into the only item of a list that became empty restarts from that
 
 test("two levels down, a cursor whose outer list became empty restarts from that list", () => {
   const data = bigPerson({ roles: 1 });
-  data.experience.work[0] = { title: "Director", projects: [{ name: "Alpha", notes: `Alpha notes. ${"a".repeat(30000)}` }] };
+  data.experience[0] = { title: "Director", projects: [{ name: "Alpha", notes: `Alpha notes. ${"a".repeat(30000)}` }] };
   const fresh = answer(data);
   const first = firstPage(fresh, { kind: "p", args: { profile: "jane-example" }, budget: PAGE_BYTES });
-  const work = nextPage(fresh, readCursor(first.more["experience.work"].cursor), { budget: PAGE_BYTES });
-  const projects = nextPage(fresh, readCursor(work.more["experience.work.0.projects"].cursor), { budget: PAGE_BYTES });
+  const work = nextPage(fresh, readCursor(first.more["experience"].cursor), { budget: PAGE_BYTES });
+  const projects = nextPage(fresh, readCursor(work.more["experience.0.projects"].cursor), { budget: PAGE_BYTES });
   const emptied = structuredClone(data);
-  emptied.experience.work = [];
+  emptied.experience = [];
 
-  const page = nextPage(answer(emptied), readCursor(projects.more["experience.work.0.projects.0.notes"].cursor), { budget: PAGE_BYTES });
+  const page = nextPage(answer(emptied), readCursor(projects.more["experience.0.projects.0.notes"].cursor), { budget: PAGE_BYTES });
   const restart = nextPage(answer(emptied), readCursor(page.restartCursor), { budget: PAGE_BYTES });
 
   assert.equal(page.changed, true);
-  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience.work", o: 0 });
+  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
   assert.deepEqual(restart.list, []);
   assert.equal(restart.nextCursor, null);
 });
@@ -440,8 +440,9 @@ test("a list read from the middle that became empty gives an empty last page mar
 
 test("a cursor into a section that is gone altogether gives no page", () => {
   const { data, cursor } = onlyRoleDescriptionCursor();
+  const { experience: _gone, ...without } = data;
 
-  const page = nextPage(answer({ ...data, experience: null }), cursor, { budget: PAGE_BYTES });
+  const page = nextPage(answer(without), cursor, { budget: PAGE_BYTES });
 
   assert.equal(page, null);
 });
@@ -468,49 +469,49 @@ test("a slug that cannot be written into a URL is not used for the repeat", () =
 test("a cursor into an item of a list that became null restarts from that list, and the restart gives an empty last page", () => {
   const { data, cursor } = onlyRoleDescriptionCursor();
   const nulled = structuredClone(data);
-  nulled.experience.work = null;
+  nulled.experience = null;
 
   const page = nextPage(answer(nulled), cursor, { budget: PAGE_BYTES });
   const restart = nextPage(answer(nulled), readCursor(page.restartCursor), { budget: PAGE_BYTES });
 
   assert.equal(page.changed, true);
-  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience.work", o: 0 });
-  assert.deepEqual(restart, { path: "experience.work", from: 0, nextCursor: null, creditCost: 1, requestId: "0123456789abcdef0123456789abcdef" });
+  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
+  assert.deepEqual(restart, { path: "experience", from: 0, nextCursor: null, creditCost: 1, requestId: "0123456789abcdef0123456789abcdef" });
 });
 
 function notesCursor() {
   const data = bigPerson({ roles: 1 });
-  data.experience.work[0] = { title: "Director", projects: [{ name: "Alpha", notes: `Alpha notes. ${"a".repeat(30000)}` }] };
+  data.experience[0] = { title: "Director", projects: [{ name: "Alpha", notes: `Alpha notes. ${"a".repeat(30000)}` }] };
   const fresh = answer(data);
   const first = firstPage(fresh, { kind: "p", args: { profile: "jane-example" }, budget: PAGE_BYTES });
-  const work = nextPage(fresh, readCursor(first.more["experience.work"].cursor), { budget: PAGE_BYTES });
-  const projects = nextPage(fresh, readCursor(work.more["experience.work.0.projects"].cursor), { budget: PAGE_BYTES });
-  return { data, cursor: readCursor(projects.more["experience.work.0.projects.0.notes"].cursor) };
+  const work = nextPage(fresh, readCursor(first.more["experience"].cursor), { budget: PAGE_BYTES });
+  const projects = nextPage(fresh, readCursor(work.more["experience.0.projects"].cursor), { budget: PAGE_BYTES });
+  return { data, cursor: readCursor(projects.more["experience.0.projects.0.notes"].cursor) };
 }
 
 test("two levels down, a cursor whose outer list became null restarts from that list", () => {
   const { data, cursor } = notesCursor();
   const nulled = structuredClone(data);
-  nulled.experience.work = null;
+  nulled.experience = null;
 
   const page = nextPage(answer(nulled), cursor, { budget: PAGE_BYTES });
   const restart = nextPage(answer(nulled), readCursor(page.restartCursor), { budget: PAGE_BYTES });
 
   assert.equal(page.changed, true);
-  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience.work", o: 0 });
+  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
   assert.equal(restart.nextCursor, null);
 });
 
 test("two levels down, a cursor whose inner list became null restarts from the outer list, which still reads", () => {
   const { data, cursor } = notesCursor();
   const nulled = structuredClone(data);
-  nulled.experience.work[0].projects = null;
+  nulled.experience[0].projects = null;
 
   const page = nextPage(answer(nulled), cursor, { budget: PAGE_BYTES });
   const restart = nextPage(answer(nulled), readCursor(page.restartCursor), { budget: PAGE_BYTES });
 
   assert.equal(page.changed, true);
-  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience.work", o: 0 });
+  assert.deepEqual(readCursor(page.restartCursor), { v: 1, t: "p", a: { profile: "jane-example" }, p: "experience", o: 0 });
   assert.deepEqual(restart.list, [{ title: "Director" }]);
 });
 
@@ -532,11 +533,11 @@ test("a list read from the middle that became null gives an empty last page mark
 test("after the list shifts, a page gives the position where its item was found", () => {
   const { data, cursor } = directorDescriptionCursor();
   const shifted = structuredClone(data);
-  shifted.experience.work.unshift({ title: "Advisor", description: `Advisor work. ${"a".repeat(30000)}` });
+  shifted.experience.unshift({ title: "Advisor", description: `Advisor work. ${"a".repeat(30000)}` });
 
   const page = nextPage(answer(shifted), cursor, { budget: PAGE_BYTES });
 
-  assert.equal(page.path, "experience.work.1.description");
-  assert.equal(readCursor(page.nextCursor).p, "experience.work.1.description");
+  assert.equal(page.path, "experience.1.description");
+  assert.equal(readCursor(page.nextCursor).p, "experience.1.description");
   assert.equal(page.text.startsWith("Director work."), true);
 });

@@ -38,14 +38,14 @@ test("get_more reads a company list page by page from the cached copy, without s
   const data = bigCompany();
   const { api, client } = await setup(t, (_, n) => ({ body: data, headers: headers(n === 1 ? 10 : 1, `req-${n}`) }));
 
-  const first = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, fundingData: "include", maxAgeSeconds: 0 } });
+  const first = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, funding: "include", maxAgeSeconds: 0 } });
   const entry = first.structuredContent.more["companySize.employeeCountOverTime"];
   const { items, pages } = await readList(client, entry.cursor);
 
   assert.ok(bytes(first.structuredContent) <= PAGE_BYTES);
   assert.deepEqual(items, data.companySize.employeeCountOverTime);
   assert.equal(pages.length, entry.pages);
-  assert.deepEqual(api.requests[0].query, { url: COMPANY_URL, fundingData: "include", maxAgeSeconds: "0" });
+  assert.deepEqual(api.requests[0].query, { url: COMPANY_URL, funding: "include", maxAgeSeconds: "0" });
   for (const request of api.requests.slice(1)) {
     assert.equal(request.path, "/v3/company");
     assert.deepEqual(request.query, { url: COMPANY_URL, maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) });
@@ -63,7 +63,7 @@ test("for a person, get_more asks by LinkedIn username and only for the section 
     arguments: { email: "jane@example.com", activities: "include", workEmail: "include", personalEmail: "include" },
   });
   await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["activities.posts"].cursor } });
-  await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["experience.work"].cursor } });
+  await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["experience"].cursor } });
 
   assert.deepEqual(api.requests[1].query, { profile: "jane-example", activities: "include", maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) });
   assert.deepEqual(api.requests[2].query, { profile: "jane-example", maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) });
@@ -128,10 +128,10 @@ test("pages read through MCP rebuild a person's lists exactly", async (t) => {
 
   const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example", activities: "include" } });
   const posts = await readList(client, first.structuredContent.more["activities.posts"].cursor);
-  const work = await readList(client, first.structuredContent.more["experience.work"].cursor);
+  const work = await readList(client, first.structuredContent.more["experience"].cursor);
 
   assert.deepEqual(posts.items, compact(data).activities.posts);
-  assert.deepEqual(work.items, compact(data).experience.work);
+  assert.deepEqual(work.items, compact(data).experience);
 });
 
 test("the first page of a company stays within the limit when its URL carries a long tracking value", async (t) => {
@@ -305,7 +305,7 @@ test("an answer that cannot fit even with its long lists left out, asked for wit
 test("an answer that cannot fit is not blamed on the sections it asked for when none of their fields is left in it", async (t) => {
   const { client } = await setup(t, () => ({ body: tooBigCompany(), headers: headers(3, "req-big") }));
 
-  const result = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, extra: "include", exitData: "exclude", fundingData: "include" } });
+  const result = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, extra: "include", exits: "exclude", funding: "include" } });
 
   assert.equal(result.isError, true);
   assert.equal(
@@ -320,7 +320,7 @@ test("an answer that cannot fit names only the sections asked for whose fields a
   data.funding.summary = { roundsCount: 12, totalFundingAmountUsd: 5000000 };
   const { client } = await setup(t, () => ({ body: data, headers: headers(3, "req-big") }));
 
-  const result = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, extra: "include", fundingData: "include" } });
+  const result = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, extra: "include", funding: "include" } });
 
   assert.equal(result.isError, true);
   assert.equal(
@@ -331,11 +331,11 @@ test("an answer that cannot fit names only the sections asked for whose fields a
 
 test("a page that cannot fit says it cannot come through MCP, gives the request id and a cursor past its item", async (t) => {
   const data = bigPerson({ roles: 2 });
-  data.experience.work[0] = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`field${i}`, `${i} ${"q".repeat(300)}`]));
+  data.experience[0] = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`field${i}`, `${i} ${"q".repeat(300)}`]));
   const { client } = await setup(t, (_, n) => ({ body: data, headers: headers(n === 1 ? 1 : 2, `req-${n}`) }));
 
   const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example" } });
-  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["experience.work"].cursor } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["experience"].cursor } });
   const skip = /call get_more with the cursor ([A-Za-z0-9_-]+)\./.exec(page.content[0].text)[1];
   const rest = await client.callTool({ name: "get_more", arguments: { cursor: skip } });
 
@@ -344,7 +344,7 @@ test("a page that cannot fit says it cannot come through MCP, gives the request 
     page.content[0].text,
     `This page does not fit in 24,000 bytes, so it cannot be read through MCP, and calling get_person_profile again leads to the same page. To skip this item and read the rest of the list, call get_more with the cursor ${skip}. This call was charged 2 credits. To have the charge checked, contact support@enrichlayer.com with request id req-2.`,
   );
-  assert.deepEqual(rest.structuredContent.list, compact(data).experience.work.slice(1));
+  assert.deepEqual(rest.structuredContent.list, compact(data).experience.slice(1));
   assert.equal(rest.structuredContent.nextCursor, null);
 });
 
@@ -362,18 +362,17 @@ const longText = (prefix) => `${prefix}${"w".repeat(30000)}`;
 const manyOf = (count, make) => Array.from({ length: count }, (_, i) => make(i));
 
 const SECTION_FIELDS = [
-  ["p", "socialLink", "contactInformation.socialLinks.websiteUrl", longText("https://jane.example.com/?ref=")],
+  ["p", "socialLink", "websiteUrl", longText("https://jane.example.com/?ref=")],
   ["p", "socialLink", "slug.github", longText("jane-example-")],
   ["p", "phoneNumber", "contactInformation.phoneNumbers", manyOf(900, (i) => `+1 555 01${String(i).padStart(4, "0")} extension ${i}`)],
-  ["p", "personalEmail", "contactInformation.emails.personal", manyOf(600, (i) => ({ email: `jane.${i}@example.com`, validity: "valid" }))],
-  ["p", "workEmail", "contactInformation.emails.work", manyOf(600, (i) => ({ email: `jane.${i}@example-corp.com`, validity: "valid" }))],
-  ["p", "careerInsight", "careerInsight.inferredSkills", manyOf(2000, (i) => `Example skill ${i}`)],
+  ["p", "personalEmail", "contactInformation.emails", manyOf(600, (i) => ({ email: `jane.${i}@example.com`, validity: "valid", type: "personal" }))],
+  ["p", "workEmail", "contactInformation.emails", manyOf(600, (i) => ({ email: `jane.${i}@example-corp.com`, validity: "valid", type: "work" }))],
+  ["p", "careerInsight", "careerInsight.skills", manyOf(2000, (i) => `Example skill ${i}`)],
   ["p", "developerProfile", "developerProfile.github.languages", manyOf(2000, (i) => `Example language ${i}`)],
   ["p", "activities", "activities.posts", manyOf(300, (i) => ({ title: `Post ${i}: ${"an example thought ".repeat(5)}` }))],
-  ["c", "fundingData", "funding.rounds", manyOf(400, (i) => ({ fundingType: "Series A", moneyRaised: 1000000 + i, announcedDate: "2026-01-01" }))],
-  ["c", "exitData", "exits", manyOf(900, (i) => ({ name: `Exit ${i} of the example company` }))],
+  ["c", "funding", "funding.rounds", manyOf(400, (i) => ({ fundingType: "Series A", moneyRaised: 1000000 + i, announcedDate: "2026-01-01" }))],
+  ["c", "exits", "exits", manyOf(900, (i) => ({ name: `Exit ${i} of the example company` }))],
   ["c", "acquisitions", "acquisitions.acquired", manyOf(400, (i) => ({ name: `Acquired company ${i} of the example` }))],
-  ["c", "extra", "funding.summary.crunchbaseUrl", longText("https://www.crunchbase.com/organization/example-corp?ref=")],
   ["c", "extra", "contactInformation.socialLinks.crunchbaseUrl", longText("https://www.crunchbase.com/organization/example-corp?ref=")],
   ["c", "extra", "slug.crunchbase", longText("example-corp-")],
   ["c", "extra", "contactInformation.emails", manyOf(600, (i) => ({ email: `contact.${i}@example.com` }))],
@@ -382,9 +381,13 @@ const SECTION_FIELDS = [
   ["c", "activities", "activities.posts", manyOf(300, (i) => ({ title: `Post ${i}: ${"an example thought ".repeat(5)}` }))],
 ];
 
+// A field stays only when one of the parameters that reveal it was asked for (both email parameters fill contactInformation.emails).
 function honoring(kind, data, query) {
   let body = data;
-  for (const [rowKind, param, path] of SECTION_FIELDS) if (rowKind === kind && query[param] !== "include") body = withValueAt(body, path, null);
+  const rows = SECTION_FIELDS.filter(([rowKind]) => rowKind === kind);
+  for (const path of new Set(rows.map(([, , rowPath]) => rowPath))) {
+    if (!rows.some(([, param, rowPath]) => rowPath === path && query[param] === "include")) body = withValueAt(body, path, null);
+  }
   return body;
 }
 
