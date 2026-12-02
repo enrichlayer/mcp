@@ -234,3 +234,16 @@ test("an unknown parameter is refused before the API is called", async (t) => {
   assert.equal(result.content[0].text, "`summary` is not a parameter of get_person_profile. Nothing was looked up or charged.");
   assert.equal(api.requests.length, 0);
 });
+
+test("a parameter named like an Object.prototype key is refused before the API is called", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: {} }));
+
+  const result = await client.callTool({
+    name: "get_company_profile",
+    arguments: { url: "https://www.linkedin.com/company/example-corp", toString: "include" },
+  });
+
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text, "`toString` is not a parameter of get_company_profile. Nothing was looked up or charged.");
+  assert.equal(api.requests.length, 0);
+});

@@ -198,10 +198,10 @@ export const OUTDATED_CURSOR =
 const RENAMED_PARAMS: Record<string, string> = { fundingData: "funding", exitData: "exits" };
 
 export function unknownParams(tool: string, path: V3Path, params: Record<string, unknown>): string | null {
-  const unknown = Object.keys(params).filter((name) => !(name in v3Params[path]));
+  const unknown = Object.keys(params).filter((name) => !Object.hasOwn(v3Params[path], name));
   if (unknown.length === 0) return null;
   const list = (names: string[]) => names.map((name) => `\`${name}\``).join(names.length === 2 ? " and " : ", ");
-  const renamed = unknown.filter((name) => name in RENAMED_PARAMS);
+  const renamed = unknown.filter((name) => Object.hasOwn(RENAMED_PARAMS, name));
   const rename = renamed.length > 0 ? `; ${renamed.map((name) => `\`${name}\` is now \`${RENAMED_PARAMS[name]}\``).join(" and ")}` : "";
   return `${list(unknown)} ${unknown.length === 1 ? "is not a parameter" : "are not parameters"} of ${tool}${rename}. Nothing was looked up or charged.`;
 }
