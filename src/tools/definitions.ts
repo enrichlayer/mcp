@@ -1,7 +1,7 @@
 import { MAX_INPUT_CHARS, PAGE_BYTES } from "../config.js";
 import { CUT_OFF_ADVICE, SUPPORT_EMAIL } from "../errors.js";
 import { KIND_PATHS, type Kind } from "../fit/cursor.js";
-import type { V3Path } from "../generated/v3-params.js";
+import { v3Params, type V3Path } from "../generated/v3-params.js";
 
 export interface ToolDef {
   name: string;
@@ -47,7 +47,7 @@ export const toolDefs: ToolDef[] = [
       "Look up one person by exactly one identifier: `profile` (LinkedIn profile URL or username), `email`, `twitter`, `facebook` or `github`.",
       "Optional sections add data to the answer and to the cost of the call: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`.",
       SECTIONS,
-      "`personalEmail` and `workEmail` return only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: \"include\"`: if `contactInformation.emails.work` is missing, no work email was found here, and find_work_emails with the person's name and company domain may still find candidates.",
+      "`personalEmail` and `workEmail` return only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: \"include\"`: if no entry in `contactInformation.emails` has `type: \"work\"`, no work email was found here, and find_work_emails with the person's name and company domain may still find candidates.",
       FRESHNESS,
       RESULT,
     ].join(" "),
@@ -64,7 +64,7 @@ export const toolDefs: ToolDef[] = [
     returns: "object",
     description: [
       "Look up a company by its LinkedIn company or showcase page URL (`url`).",
-      "Optional sections add data to the answer and to the cost of the call: `fundingData`, `exitData`, `acquisitions`, `extra`, `activities`.",
+      "Optional sections add data to the answer and to the cost of the call: `funding`, `exits`, `acquisitions`, `extra`, `activities`.",
       SECTIONS,
       FRESHNESS,
       RESULT,
@@ -189,4 +189,19 @@ export function answerTooLarge(tool: string, sections: string[], charge: Charge)
 export function pageTooLarge(kind: Kind, nextCursor: string | null, charge: Charge): string {
   const skip = nextCursor ? ` To skip this item and read the rest of the list, call get_more with the cursor ${nextCursor}.` : "";
   return `This page does not fit in ${LIMIT} bytes, so it cannot be read through MCP, and calling ${toolOf(kind)} again leads to the same page.${skip} ${chargedWithSupport(charge)}`;
+}
+
+export const OUTDATED_CURSOR =
+  "This cursor comes from an earlier version of this server, whose answers had a different shape, so it cannot be read. Call the tool that gave it again for a fresh answer and new cursors. Nothing was looked up or charged.";
+
+// Parameters the v3 0.3.0 contract renamed; a client that still sends the old name is told the new one.
+const RENAMED_PARAMS: Record<string, string> = { fundingData: "funding", exitData: "exits" };
+
+export function unknownParams(tool: string, path: V3Path, params: Record<string, unknown>): string | null {
+  const unknown = Object.keys(params).filter((name) => !Object.hasOwn(v3Params[path], name));
+  if (unknown.length === 0) return null;
+  const list = (names: string[]) => names.map((name) => `\`${name}\``).join(names.length === 2 ? " and " : ", ");
+  const renamed = unknown.filter((name) => Object.hasOwn(RENAMED_PARAMS, name));
+  const rename = renamed.length > 0 ? `; ${renamed.map((name) => `\`${name}\` is now \`${RENAMED_PARAMS[name]}\``).join(" and ")}` : "";
+  return `${list(unknown)} ${unknown.length === 1 ? "is not a parameter" : "are not parameters"} of ${tool}${rename}. Nothing was looked up or charged.`;
 }

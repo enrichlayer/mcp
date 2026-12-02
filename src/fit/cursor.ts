@@ -15,8 +15,10 @@ export const KIND_PATHS = {
 export type Kind = keyof typeof KIND_PATHS;
 export type CursorArgs = Record<string, string | number>;
 
+export const CURSOR_VERSION = 2;
+
 export interface Cursor {
-  v: 1;
+  v: typeof CURSOR_VERSION;
   t: Kind;
   a: CursorArgs;
   p: string;
@@ -31,9 +33,10 @@ export const SECTIONS: Partial<Record<Kind, [string, string][]>> = {
   p: [
     ["activities", "activities"],
     ["contactInformation.phoneNumbers", "phoneNumber"],
-    ["contactInformation.emails.personal", "personalEmail"],
-    ["contactInformation.emails.work", "workEmail"],
+    ["contactInformation.emails", "personalEmail"],
+    ["contactInformation.emails", "workEmail"],
     ["contactInformation.socialLinks", "socialLink"],
+    ["websiteUrl", "socialLink"],
     ["slug.github", "socialLink"],
     ["slug.facebook", "socialLink"],
     ["slug.twitter", "socialLink"],
@@ -41,12 +44,11 @@ export const SECTIONS: Partial<Record<Kind, [string, string][]>> = {
     ["developerProfile", "developerProfile"],
   ],
   c: [
-    ["funding.summary.crunchbaseUrl", "extra"],
     ["funding.summary.roundsCount", "extra"],
     ["funding.summary.totalFundingAmountUsd", "extra"],
-    ["funding.summary.numberOfInvestors", "extra"],
-    ["funding", "fundingData"],
-    ["exits", "exitData"],
+    ["funding.summary.investorsCount", "extra"],
+    ["funding", "funding"],
+    ["exits", "exits"],
     ["acquisitions", "acquisitions"],
     ["contactInformation.emails", "extra"],
     ["contactInformation.phoneNumbers", "extra"],
@@ -64,8 +66,11 @@ export function kindOf(path: V3Path): Kind {
   return (Object.keys(KIND_PATHS) as Kind[]).find((kind) => KIND_PATHS[kind] === path)!;
 }
 
-export function sectionOf(kind: Kind, path: string): string | undefined {
-  return SECTIONS[kind]?.find(([prefix]) => path === prefix || path.startsWith(`${prefix}.`))?.[1];
+// The first prefix that covers the path names the field; every parameter listed under that prefix reveals it
+// (personalEmail and workEmail both fill contactInformation.emails).
+export function sectionsOf(kind: Kind, path: string): string[] {
+  const prefix = SECTIONS[kind]?.find(([candidate]) => path === candidate || path.startsWith(`${candidate}.`))?.[0];
+  return prefix === undefined ? [] : SECTIONS[kind]!.filter(([candidate]) => candidate === prefix).map(([, section]) => section);
 }
 
 function isGiven(value: unknown): value is string | number {
@@ -76,8 +81,7 @@ export function sectionsLeft(kind: Kind, params: Record<string, unknown>, data: 
   const left = new Set<string>();
   const walk = (value: unknown, path: string) => {
     if (value === null || typeof value !== "object" || Array.isArray(value)) {
-      const section = sectionOf(kind, path);
-      if (section) left.add(section);
+      for (const section of sectionsOf(kind, path)) left.add(section);
       return;
     }
     for (const [key, child] of Object.entries(value)) walk(child, path ? `${path}.${key}` : key);
@@ -102,10 +106,14 @@ function returnedIdentifiers(kind: "p" | "c", data: unknown): CursorArgs[] {
 export function repeatArgs(kind: Kind, firstArgs: Record<string, unknown>, data: unknown, path: string): CursorArgs {
   const pick = (names: string[]) => Object.fromEntries(names.filter((name) => isGiven(firstArgs[name])).map((name) => [name, firstArgs[name] as string | number]));
   if (kind !== "p" && kind !== "c") return pick(Object.keys(v3Params[KIND_PATHS[kind]]));
-  const section = sectionOf(kind, path);
-  const withSection = (identifier: CursorArgs): CursorArgs => ({ ...identifier, ...(section && { [section]: "include" }) });
+  const sections = sectionsOf(kind, path);
+  const asked = sections.filter((name) => firstArgs[name] === "include");
+  // When the first call asked for none of them (the API returned the field unasked, for example from a cached
+  // record), a page repeats the call with one section, not with every section that could reveal the field.
+  const include = Object.fromEntries((asked.length > 0 ? asked : sections.slice(0, 1)).map((name) => [name, "include"]));
+  const withSection = (identifier: CursorArgs): CursorArgs => ({ ...identifier, ...include });
   const given = withSection(pick(IDENTIFIERS[kind]));
-  return returnedIdentifiers(kind, data).map(withSection).find((args) => hasValidArgs({ t: kind, a: args })) ?? given;
+  return returnedIdentifiers(kind, data).map(withSection).find((args) => hasValidArgs({ t: kind, a: args, p: path })) ?? given;
 }
 
 export function encodeCursor(cursor: Cursor): string {
@@ -114,7 +122,7 @@ export function encodeCursor(cursor: Cursor): string {
 
 const cursorSchema = z
   .object({
-    v: z.literal(1),
+    v: z.literal(CURSOR_VERSION),
     t: z.enum(Object.keys(KIND_PATHS) as [Kind, ...Kind[]]),
     a: z.record(z.string(), z.union([z.string(), z.number()])),
     p: z.string().max(500),
@@ -124,24 +132,37 @@ const cursorSchema = z
   })
   .strict();
 
-function hasValidArgs({ t, a }: Pick<Cursor, "t" | "a">): boolean {
+function hasValidArgs({ t, a, p }: Pick<Cursor, "t" | "a" | "p">): boolean {
   if ("maxAgeSeconds" in a) return false;
   if (Object.values(a).some((value) => typeof value === "string" && value.length > MAX_INPUT_CHARS)) return false;
   if (!z.object(v3Params[KIND_PATHS[t]]).strict().safeParse(a).success) return false;
   const identifiers = IDENTIFIERS[t].filter((name) => isGiven(a[name]));
   const sections = Object.keys(a).filter((name) => !IDENTIFIERS[t].includes(name));
   if (t !== "p" && t !== "c") return true;
-  return identifiers.length === 1 && sections.length <= 1 && sections.every((name) => a[name] === "include");
+  if (!sections.every((name) => a[name] === "include")) return false;
+  // One section per page, except the parameters that together reveal the paged field.
+  const revealing = sectionsOf(t, p);
+  return identifiers.length === 1 && (sections.length <= 1 || sections.every((name) => revealing.includes(name)));
+}
+
+function decodeCursor(text: string): unknown {
+  if (!/^[A-Za-z0-9_-]+$/.test(text)) return undefined;
+  try {
+    return JSON.parse(Buffer.from(text, "base64url").toString("utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
+// A cursor from the server that spoke the v3 0.2.0 contract: its paths and arguments name fields that no longer exist.
+export function isOutdatedCursor(text: string): boolean {
+  const parsed = decodeCursor(text);
+  return typeof parsed === "object" && parsed !== null && (parsed as { v?: unknown }).v === 1;
 }
 
 export function readCursor(text: string): Cursor | null {
-  if (!/^[A-Za-z0-9_-]+$/.test(text)) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.from(text, "base64url").toString("utf8"));
-  } catch {
-    return null;
-  }
+  const parsed = decodeCursor(text);
+  if (parsed === undefined) return null;
   const result = cursorSchema.safeParse(parsed);
   if (!result.success) return null;
   const cursor = result.data as Cursor;

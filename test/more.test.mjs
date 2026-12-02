@@ -4,7 +4,7 @@ import { CACHE_ONLY_MAX_AGE_SECONDS, MAX_INPUT_CHARS, PAGE_BYTES } from "../buil
 import { compact } from "../build/fit/compact.js";
 import { encodeCursor, readCursor, SECTIONS } from "../build/fit/cursor.js";
 import { v3Params } from "../build/generated/v3-params.js";
-import { INVALID_CURSOR } from "../build/tools/definitions.js";
+import { INVALID_CURSOR, OUTDATED_CURSOR } from "../build/tools/definitions.js";
 import { bigCompany, bigPerson } from "./big-answers.mjs";
 import { connectMcp, headers, startApi, testClient } from "./helpers.mjs";
 
@@ -38,14 +38,14 @@ test("get_more reads a company list page by page from the cached copy, without s
   const data = bigCompany();
   const { api, client } = await setup(t, (_, n) => ({ body: data, headers: headers(n === 1 ? 10 : 1, `req-${n}`) }));
 
-  const first = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, fundingData: "include", maxAgeSeconds: 0 } });
+  const first = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, funding: "include", maxAgeSeconds: 0 } });
   const entry = first.structuredContent.more["companySize.employeeCountOverTime"];
   const { items, pages } = await readList(client, entry.cursor);
 
   assert.ok(bytes(first.structuredContent) <= PAGE_BYTES);
   assert.deepEqual(items, data.companySize.employeeCountOverTime);
   assert.equal(pages.length, entry.pages);
-  assert.deepEqual(api.requests[0].query, { url: COMPANY_URL, fundingData: "include", maxAgeSeconds: "0" });
+  assert.deepEqual(api.requests[0].query, { url: COMPANY_URL, funding: "include", maxAgeSeconds: "0" });
   for (const request of api.requests.slice(1)) {
     assert.equal(request.path, "/v3/company");
     assert.deepEqual(request.query, { url: COMPANY_URL, maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) });
@@ -63,7 +63,7 @@ test("for a person, get_more asks by LinkedIn username and only for the section 
     arguments: { email: "jane@example.com", activities: "include", workEmail: "include", personalEmail: "include" },
   });
   await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["activities.posts"].cursor } });
-  await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["experience.work"].cursor } });
+  await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["experience"].cursor } });
 
   assert.deepEqual(api.requests[1].query, { profile: "jane-example", activities: "include", maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) });
   assert.deepEqual(api.requests[2].query, { profile: "jane-example", maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) });
@@ -81,7 +81,7 @@ test("a page tells what the repeat call was charged", async (t) => {
 
 test("a broken or tampered cursor is refused without calling the API", async (t) => {
   const { api, client } = await setup(t, () => ({ body: bigCompany() }));
-  const tampered = encodeCursor({ v: 1, t: "c", a: { url: COMPANY_URL, maxAgeSeconds: 0 }, p: "locations", o: 0 });
+  const tampered = encodeCursor({ v: 2, t: "c", a: { url: COMPANY_URL, maxAgeSeconds: 0 }, p: "locations", o: 0 });
 
   const broken = await client.callTool({ name: "get_more", arguments: { cursor: "not-a-cursor!" } });
   const live = await client.callTool({ name: "get_more", arguments: { cursor: tampered } });
@@ -128,10 +128,10 @@ test("pages read through MCP rebuild a person's lists exactly", async (t) => {
 
   const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example", activities: "include" } });
   const posts = await readList(client, first.structuredContent.more["activities.posts"].cursor);
-  const work = await readList(client, first.structuredContent.more["experience.work"].cursor);
+  const work = await readList(client, first.structuredContent.more["experience"].cursor);
 
   assert.deepEqual(posts.items, compact(data).activities.posts);
-  assert.deepEqual(work.items, compact(data).experience.work);
+  assert.deepEqual(work.items, compact(data).experience);
 });
 
 test("the first page of a company stays within the limit when its URL carries a long tracking value", async (t) => {
@@ -157,17 +157,18 @@ test("a company URL longer than the limit is refused before the call", async (t)
 
 test("a page of a social link repeats the lookup with socialLink, without which the API leaves the links out", async (t) => {
   const person = bigPerson({ roles: 3, posts: 0, related: 0 });
-  const socialLinks = { linkedinUrl: "https://www.linkedin.com/in/jane-example", twitterUrl: "https://x.com/jane_example", websiteUrl: `https://jane.example.com/?ref=${"w".repeat(30000)}` };
+  const socialLinks = { linkedinUrl: "https://www.linkedin.com/in/jane-example", twitterUrl: "https://x.com/jane_example" };
+  const websiteUrl = `https://jane.example.com/?ref=${"w".repeat(30000)}`;
   const { api, client } = await setup(t, (request, n) => {
     const withLinks = request.query.socialLink === "include";
     return {
-      body: { ...person, contactInformation: { ...person.contactInformation, socialLinks: withLinks ? socialLinks : null } },
+      body: { ...person, websiteUrl: withLinks ? websiteUrl : null, contactInformation: { ...person.contactInformation, socialLinks: withLinks ? socialLinks : null } },
       headers: headers(withLinks ? 2 : 1, `req-${n}`),
     };
   });
 
   const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example", socialLink: "include" } });
-  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["contactInformation.socialLinks.websiteUrl"].cursor } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["websiteUrl"].cursor } });
 
   assert.equal(api.requests[1].query.socialLink, "include");
   assert.equal(page.isError, undefined, page.content?.[0]?.text);
@@ -305,7 +306,7 @@ test("an answer that cannot fit even with its long lists left out, asked for wit
 test("an answer that cannot fit is not blamed on the sections it asked for when none of their fields is left in it", async (t) => {
   const { client } = await setup(t, () => ({ body: tooBigCompany(), headers: headers(3, "req-big") }));
 
-  const result = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, extra: "include", exitData: "exclude", fundingData: "include" } });
+  const result = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, extra: "include", exits: "exclude", funding: "include" } });
 
   assert.equal(result.isError, true);
   assert.equal(
@@ -320,7 +321,7 @@ test("an answer that cannot fit names only the sections asked for whose fields a
   data.funding.summary = { roundsCount: 12, totalFundingAmountUsd: 5000000 };
   const { client } = await setup(t, () => ({ body: data, headers: headers(3, "req-big") }));
 
-  const result = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, extra: "include", fundingData: "include" } });
+  const result = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, extra: "include", funding: "include" } });
 
   assert.equal(result.isError, true);
   assert.equal(
@@ -331,11 +332,11 @@ test("an answer that cannot fit names only the sections asked for whose fields a
 
 test("a page that cannot fit says it cannot come through MCP, gives the request id and a cursor past its item", async (t) => {
   const data = bigPerson({ roles: 2 });
-  data.experience.work[0] = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`field${i}`, `${i} ${"q".repeat(300)}`]));
+  data.experience[0] = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`field${i}`, `${i} ${"q".repeat(300)}`]));
   const { client } = await setup(t, (_, n) => ({ body: data, headers: headers(n === 1 ? 1 : 2, `req-${n}`) }));
 
   const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example" } });
-  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["experience.work"].cursor } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["experience"].cursor } });
   const skip = /call get_more with the cursor ([A-Za-z0-9_-]+)\./.exec(page.content[0].text)[1];
   const rest = await client.callTool({ name: "get_more", arguments: { cursor: skip } });
 
@@ -344,7 +345,7 @@ test("a page that cannot fit says it cannot come through MCP, gives the request 
     page.content[0].text,
     `This page does not fit in 24,000 bytes, so it cannot be read through MCP, and calling get_person_profile again leads to the same page. To skip this item and read the rest of the list, call get_more with the cursor ${skip}. This call was charged 2 credits. To have the charge checked, contact support@enrichlayer.com with request id req-2.`,
   );
-  assert.deepEqual(rest.structuredContent.list, compact(data).experience.work.slice(1));
+  assert.deepEqual(rest.structuredContent.list, compact(data).experience.slice(1));
   assert.equal(rest.structuredContent.nextCursor, null);
 });
 
@@ -362,18 +363,17 @@ const longText = (prefix) => `${prefix}${"w".repeat(30000)}`;
 const manyOf = (count, make) => Array.from({ length: count }, (_, i) => make(i));
 
 const SECTION_FIELDS = [
-  ["p", "socialLink", "contactInformation.socialLinks.websiteUrl", longText("https://jane.example.com/?ref=")],
+  ["p", "socialLink", "websiteUrl", longText("https://jane.example.com/?ref=")],
   ["p", "socialLink", "slug.github", longText("jane-example-")],
   ["p", "phoneNumber", "contactInformation.phoneNumbers", manyOf(900, (i) => `+1 555 01${String(i).padStart(4, "0")} extension ${i}`)],
-  ["p", "personalEmail", "contactInformation.emails.personal", manyOf(600, (i) => ({ email: `jane.${i}@example.com`, validity: "valid" }))],
-  ["p", "workEmail", "contactInformation.emails.work", manyOf(600, (i) => ({ email: `jane.${i}@example-corp.com`, validity: "valid" }))],
-  ["p", "careerInsight", "careerInsight.inferredSkills", manyOf(2000, (i) => `Example skill ${i}`)],
+  ["p", "personalEmail", "contactInformation.emails", manyOf(600, (i) => ({ email: `jane.${i}@example.com`, validity: "valid", type: "personal" }))],
+  ["p", "workEmail", "contactInformation.emails", manyOf(600, (i) => ({ email: `jane.${i}@example-corp.com`, validity: "valid", type: "work" }))],
+  ["p", "careerInsight", "careerInsight.skills", manyOf(2000, (i) => `Example skill ${i}`)],
   ["p", "developerProfile", "developerProfile.github.languages", manyOf(2000, (i) => `Example language ${i}`)],
   ["p", "activities", "activities.posts", manyOf(300, (i) => ({ title: `Post ${i}: ${"an example thought ".repeat(5)}` }))],
-  ["c", "fundingData", "funding.rounds", manyOf(400, (i) => ({ fundingType: "Series A", moneyRaised: 1000000 + i, announcedDate: "2026-01-01" }))],
-  ["c", "exitData", "exits", manyOf(900, (i) => ({ name: `Exit ${i} of the example company` }))],
-  ["c", "acquisitions", "acquisitions.acquired", manyOf(400, (i) => ({ name: `Acquired company ${i} of the example` }))],
-  ["c", "extra", "funding.summary.crunchbaseUrl", longText("https://www.crunchbase.com/organization/example-corp?ref=")],
+  ["c", "funding", "funding.rounds", manyOf(400, (i) => ({ fundingType: "Series A", moneyRaised: 1000000 + i, announcedDate: "2026-01-01" }))],
+  ["c", "exits", "exits", manyOf(900, (i) => ({ company: { name: `Exit ${i} of the example company` } }))],
+  ["c", "acquisitions", "acquisitions.acquired", manyOf(400, (i) => ({ company: { name: `Acquired company ${i} of the example` }, announcedDate: "2026-01-01" }))],
   ["c", "extra", "contactInformation.socialLinks.crunchbaseUrl", longText("https://www.crunchbase.com/organization/example-corp?ref=")],
   ["c", "extra", "slug.crunchbase", longText("example-corp-")],
   ["c", "extra", "contactInformation.emails", manyOf(600, (i) => ({ email: `contact.${i}@example.com` }))],
@@ -382,9 +382,13 @@ const SECTION_FIELDS = [
   ["c", "activities", "activities.posts", manyOf(300, (i) => ({ title: `Post ${i}: ${"an example thought ".repeat(5)}` }))],
 ];
 
+// A field stays only when one of the parameters that reveal it was asked for (both email parameters fill contactInformation.emails).
 function honoring(kind, data, query) {
   let body = data;
-  for (const [rowKind, param, path] of SECTION_FIELDS) if (rowKind === kind && query[param] !== "include") body = withValueAt(body, path, null);
+  const rows = SECTION_FIELDS.filter(([rowKind]) => rowKind === kind);
+  for (const path of new Set(rows.map(([, , rowPath]) => rowPath))) {
+    if (!rows.some(([, param, rowPath]) => rowPath === path && query[param] === "include")) body = withValueAt(body, path, null);
+  }
   return body;
 }
 
@@ -414,17 +418,19 @@ for (const [kind, param, path, value] of SECTION_FIELDS) {
     const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more[path].cursor } });
 
     assert.equal(api.requests[1].query[param], "include");
+    const sections = sectionParams(kind === "p" ? "/v3/person" : "/v3/company");
+    assert.deepEqual(Object.keys(api.requests[1].query).filter((name) => sections.includes(name)), [param], "only the section that reveals the field is repeated");
     assert.equal(page.isError, undefined, page.content?.[0]?.text);
     assert.equal(page.structuredContent.path, path);
   });
 }
 
 test("a page read with socialLink shows what the repeat call was charged", async (t) => {
-  const data = withValueAt(bigPerson({ roles: 3, posts: 0, related: 0 }), "contactInformation.socialLinks", { twitterUrl: "https://x.com/jane_example", websiteUrl: longText("https://jane.example.com/?ref=") });
+  const data = withValueAt(bigPerson({ roles: 3, posts: 0, related: 0 }), "websiteUrl", longText("https://jane.example.com/?ref="));
   const { client } = await setup(t, (request, n) => ({ body: honoring("p", data, request.query), headers: headers(request.query.socialLink === "include" ? 2 : 1, `req-${n}`) }));
 
   const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example", socialLink: "include" } });
-  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["contactInformation.socialLinks.websiteUrl"].cursor } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["websiteUrl"].cursor } });
 
   assert.equal(first.structuredContent.creditCost, 2);
   assert.equal(page.structuredContent.creditCost, 2);
@@ -508,4 +514,27 @@ test("every cursor given out for an identifier at the limit or written oddly is 
     assert.ok(pages.length > 0, JSON.stringify(args));
     assert.deepEqual(identities, identities.map(() => identities[0]), JSON.stringify(args));
   }
+});
+
+test("a cursor from the 0.2.0 server is refused before the API is called, with the reason", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: {} }));
+  const old = encodeCursor({ v: 1, t: "p", a: { profile: "jane-example", workEmail: "include" }, p: "contactInformation.emails.work", o: 40 });
+
+  const result = await client.callTool({ name: "get_more", arguments: { cursor: old } });
+
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text, OUTDATED_CURSOR);
+  assert.equal(api.requests.length, 0);
+});
+
+test("emails returned without being asked for are paged with one email section, not both", async (t) => {
+  const emails = manyOf(600, (i) => ({ email: `jane.${i}@example.com`, validity: "valid", type: "personal" }));
+  const data = withValueAt(bigPerson({ roles: 3, posts: 0, related: 0 }), "contactInformation.emails", emails);
+  const { api, client } = await setup(t, (_, n) => ({ body: data, headers: headers(1, `req-${n}`) }));
+
+  const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example" } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["contactInformation.emails"].cursor } });
+
+  assert.equal(page.isError, undefined, page.content?.[0]?.text);
+  assert.deepEqual(Object.keys(api.requests[1].query).filter((name) => name !== "profile" && name !== "maxAgeSeconds"), ["personalEmail"]);
 });

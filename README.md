@@ -134,7 +134,7 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 | Tool | v3 endpoint | What it does |
 | -- | -- | -- |
 | `get_person_profile` | `GET /v3/person` | One person by exactly one identifier: `profile` (LinkedIn URL or username), `email`, `twitter`, `facebook` or `github`. Optional sections: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`. |
-| `get_company_profile` | `GET /v3/company` | One company by its LinkedIn company or showcase page `url`. Optional sections: `fundingData`, `exitData`, `acquisitions`, `extra`, `activities`. |
+| `get_company_profile` | `GET /v3/company` | One company by its LinkedIn company or showcase page `url`. Optional sections: `funding`, `exits`, `acquisitions`, `extra`, `activities`. |
 | `search_companies` | `GET /v3/company/search` | Companies matching a name (`q`), up to 10. |
 | `search_company_logos` | `GET /v3/company/logo` | Companies matching a name or domain (`q`), with logo URLs. |
 | `find_work_emails` | `GET /v3/email/prospect` | Work email candidates for `full_name`, or `first_name` and/or `last_name`, at a company `domain`. |
@@ -147,7 +147,7 @@ Ask only for the sections you need: each one adds data, and most add to the cost
 
 ### Email addresses
 
-- `get_person_profile` with `personalEmail` or `workEmail` returns only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: "include"`; if `contactInformation.emails.work` is missing, `find_work_emails` with the person's name and company domain may still find candidates.
+- `get_person_profile` with `personalEmail` or `workEmail` returns only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: "include"`; if no entry in `contactInformation.emails` has `type: "work"`, `find_work_emails` with the person's name and company domain may still find candidates.
 - `find_work_emails` returns candidates, each with a validation verdict in `validity`; only `valid` is confirmed deliverable.
 - `validate_email` returns the verdict in `emailStatus`.
 
