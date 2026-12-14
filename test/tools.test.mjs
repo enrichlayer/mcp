@@ -6,6 +6,7 @@ import { connectMcp, headers, startApi, testClient } from "./helpers.mjs";
 const TOOL_NAMES = [
   "get_person_profile",
   "get_company_profile",
+  "get_company_posts",
   "search_companies",
   "search_company_logos",
   "find_work_emails",
@@ -26,7 +27,7 @@ async function setup(t, respond) {
   return { api, client: mcp.client };
 }
 
-test("lists the six v3 tools and get_more as read-only, with input and output schemas", async (t) => {
+test("lists the seven v3 tools and get_more as read-only, with input and output schemas", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
@@ -103,6 +104,54 @@ test("search_companies returns the list of matches in data", async (t) => {
 
   assert.deepEqual(result.structuredContent.data, matches);
   assert.equal(api.requests[0].path, "/v3/company/search");
+});
+
+test("get_company_posts asks /v3/company/posts for the page that was asked for and returns it", async (t) => {
+  const url = "https://www.linkedin.com/company/example-corp";
+  const page = {
+    posts: [{ title: "Example Corp is hiring", url: "https://www.linkedin.com/feed/update/urn:li:activity:7000000000000000051", publishedDate: "2026-12-01", likes: 12, comments: 3 }],
+    page: 2,
+    pageSize: 50,
+    total: 51,
+  };
+  const { api, client } = await setup(t, () => ({ body: page, headers: headers(0, "req-17") }));
+
+  const result = await client.callTool({ name: "get_company_posts", arguments: { url, page: 2, pageSize: 50 } });
+
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(result.structuredContent, { data: page, creditCost: 0, requestId: "req-17" });
+  assert.equal(api.requests.length, 1);
+  assert.equal(api.requests[0].path, "/v3/company/posts");
+  assert.deepEqual(api.requests[0].query, { url, page: "2", pageSize: "50" });
+});
+
+test("a company page the posts archive does not know comes back as the usual not-found error", async (t) => {
+  const { client } = await setup(t, () => ({
+    status: 404,
+    body: { code: 404, name: "Not Found", description: "Company not found" },
+    headers: headers(0, "req-18"),
+  }));
+
+  const result = await client.callTool({ name: "get_company_posts", arguments: { url: "https://www.linkedin.com/company/unknown-corp" } });
+
+  assert.equal(result.isError, true);
+  assert.equal(
+    result.content[0].text,
+    "Not found: Company not found. Check the identifier (URL, username, email or domain), or look it up by another identifier. (credits charged: 0, request id: req-18)",
+  );
+});
+
+test("get_company_posts refuses maxAgeSeconds before the API is called", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: {} }));
+
+  const result = await client.callTool({
+    name: "get_company_posts",
+    arguments: { url: "https://www.linkedin.com/company/example-corp", maxAgeSeconds: 0 },
+  });
+
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text, "`maxAgeSeconds` is not a parameter of get_company_posts. Nothing was looked up or charged.");
+  assert.equal(api.requests.length, 0);
 });
 
 test("a rejected key comes back as a tool error that names ENRICHLAYER_API_KEY", async (t) => {

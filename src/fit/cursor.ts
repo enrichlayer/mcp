@@ -6,6 +6,7 @@ import { v3Params, type V3Path } from "../generated/v3-params.js";
 export const KIND_PATHS = {
   p: "/v3/person",
   c: "/v3/company",
+  a: "/v3/company/posts",
   s: "/v3/company/search",
   l: "/v3/company/logo",
   e: "/v3/email/prospect",
@@ -59,7 +60,7 @@ export const SECTIONS: Partial<Record<Kind, [string, string][]>> = {
   ],
 };
 
-const IDENTIFIERS: Record<Kind, string[]> = { p: PERSON_IDENTIFIERS, c: ["url"], s: ["q"], l: ["q"], e: [], v: [] };
+const IDENTIFIERS: Record<Kind, string[]> = { p: PERSON_IDENTIFIERS, c: ["url"], a: ["url"], s: ["q"], l: ["q"], e: [], v: [] };
 const LONE_SURROGATE = /\p{Surrogate}/u;
 
 export function kindOf(path: V3Path): Kind {
