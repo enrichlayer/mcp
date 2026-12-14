@@ -49,8 +49,8 @@ async function setup(t, respond, options = {}) {
   return { api, app, lines, url: `http://127.0.0.1:${server.address().port}` };
 }
 
-function post(url, body, { token, headers: extra = {}, method = "POST" } = {}) {
-  return fetch(`${url}/v3/mcp`, {
+function post(url, body, { token, headers: extra = {}, method = "POST", path = "/v3/mcp" } = {}) {
+  return fetch(`${url}${path}`, {
     method,
     headers: {
       "content-type": "application/json",
@@ -75,8 +75,8 @@ function dataMessages(sse) {
     .map((line) => JSON.parse(line.slice("data: ".length)));
 }
 
-function challenge(error, description) {
-  return `Bearer error="${error}", error_description="${description}", scope="api", resource_metadata="${METADATA_URL}"`;
+function challenge(error, description, metadataUrl = METADATA_URL) {
+  return `Bearer error="${error}", error_description="${description}", scope="api", resource_metadata="${metadataUrl}"`;
 }
 
 test("a tool call through MCP sends the key from the token to the API and logs one line without secrets", async (t) => {
@@ -155,7 +155,7 @@ test("the resource metadata and the health check describe this server", async (t
 
   const metadata = await fetch(`${url}/.well-known/oauth-protected-resource/v3/mcp`);
   const health = await fetch(`${url}/v3/health`);
-  const missing = await fetch(`${url}/mcp`);
+  const missing = await fetch(`${url}/health`);
 
   assert.deepEqual(await metadata.json(), {
     resource: BASE_URL,
@@ -168,6 +168,85 @@ test("the resource metadata and the health check describe this server", async (t
   assert.equal(status, "ok");
   assert.match(version, /^\d+\.\d+\.\d+$/);
   assert.equal(missing.status, 404);
+});
+
+test("a tool call through /mcp reaches the API as through /v3/mcp, and both paths list the same tools", async (t) => {
+  const { api, url } = await setup(t, () => ({ body: { emailStatus: "valid" }, headers: headers(1, "req-5") }));
+  const requestInit = { headers: { Authorization: `Bearer ${await signToken()}` } };
+  const connect = async (path) => {
+    const client = new Client({ name: "test-client", version: "0.0.0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${url}${path}`), { requestInit }));
+    t.after(() => client.close());
+    return client;
+  };
+  const versioned = await connect("/v3/mcp");
+  const root = await connect("/mcp");
+
+  const result = await root.callTool({ name: "validate_email", arguments: { email: "jane@example.com" } });
+  const rootTools = await root.listTools();
+  const versionedTools = await versioned.listTools();
+
+  assert.deepEqual(result.structuredContent, { data: { emailStatus: "valid" }, creditCost: 1, requestId: "req-5" });
+  assert.equal(api.requests.length, 1);
+  assert.equal(api.requests[0].headers.authorization, `Bearer ${API_KEY}`);
+  assert.deepEqual(rootTools.tools, versionedTools.tools);
+});
+
+test("a refusal on /mcp names the metadata document of /mcp and never reaches the API", async (t) => {
+  const { api, url } = await setup(t, () => ({ body: {} }));
+  const metadataUrl = `${BASE_URL}/.well-known/oauth-protected-resource/mcp`;
+  const cases = [
+    [undefined, 401, "invalid_token", "Missing Authorization header"],
+    ["not-a-jwt", 401, "invalid_token", "The access token is invalid or has expired"],
+    [await signToken({ api_key: undefined }), 401, "invalid_token", "The access token does not carry a usable API key"],
+    [await signToken({ scope: "read" }), 403, "insufficient_scope", "Insufficient scope"],
+  ];
+
+  for (const [token, status, error, description] of cases) {
+    const response = await post(url, VALIDATE, { token, path: "/mcp" });
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("www-authenticate"), challenge(error, description, metadataUrl));
+  }
+  assert.equal(api.requests.length, 0);
+});
+
+test("GET and DELETE on /mcp get 405", async (t) => {
+  const { url } = await setup(t, () => ({ body: {} }));
+  const token = await signToken();
+
+  for (const method of ["GET", "DELETE"]) {
+    const response = await post(url, undefined, { token, method, path: "/mcp" });
+    assert.equal(response.status, 405);
+  }
+});
+
+test("a request to /mcp for another host is refused before the token is checked", async (t) => {
+  const { app } = await setup(t, () => ({ body: {} }));
+
+  const response = await app.fetch(new Request("http://127.0.0.1/mcp", { method: "POST", headers: { host: "evil.example" }, body: "{}" }));
+
+  assert.equal(response.status, 403);
+});
+
+test("the resource metadata is the same document for /v3/mcp, for /mcp and at the root", async (t) => {
+  const { url } = await setup(t, () => ({ body: {} }));
+
+  const documents = [];
+  for (const path of ["/v3/mcp", "/mcp", ""]) {
+    const response = await fetch(`${url}/.well-known/oauth-protected-resource${path}`);
+    documents.push([response.status, await response.json()]);
+  }
+
+  for (const [status, document] of documents) {
+    assert.equal(status, 200);
+    assert.deepEqual(document, {
+      resource: BASE_URL,
+      authorization_servers: [BASE_URL],
+      scopes_supported: ["api"],
+      resource_name: "Enrich Layer v3 MCP Server",
+      resource_documentation: "https://github.com/enrichlayer/mcp#readme",
+    });
+  }
 });
 
 test("a slow call streams keep-alive comments before the result, and the HTTP User-Agent names a 2025 client", async (t) => {

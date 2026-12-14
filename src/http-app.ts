@@ -12,9 +12,9 @@ import { createV3Client } from "./client.js";
 import { REQUEST_TIMEOUT_MS, RETRY_DELAYS_MS, SSE_KEEP_ALIVE_MS, USER_AGENT, VERSION } from "./config.js";
 import { createServer } from "./server.js";
 
-export const MCP_PATH = "/v3/mcp";
+export const MCP_PATHS = ["/v3/mcp", "/mcp"];
 export const HEALTH_PATH = "/v3/health";
-export const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource/v3/mcp";
+export const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
 const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
 const SCOPE = "api";
 
@@ -50,11 +50,15 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
     resource_name: "Enrich Layer v3 MCP Server",
     resource_documentation: "https://github.com/enrichlayer/mcp#readme",
   };
-  const authenticate = requireBearerAuth({
-    verifier: tokenVerifier({ issuer: options.baseUrl, secret: options.jwtSecret, es256: options.issuer }),
-    requiredScopes: [SCOPE],
-    resourceMetadataUrl: `${options.baseUrl}${RESOURCE_METADATA_PATH}`,
-  });
+  const verifier = tokenVerifier({ issuer: options.baseUrl, secret: options.jwtSecret, es256: options.issuer });
+  // A refusal names the metadata document of the path that was called, so every MCP path has its own gate.
+  const gates = new Map(
+    MCP_PATHS.map((path) => [
+      path,
+      requireBearerAuth({ verifier, requiredScopes: [SCOPE], resourceMetadataUrl: `${options.baseUrl}${RESOURCE_METADATA_PATH}${path}` }),
+    ]),
+  );
+  const metadataPaths = [RESOURCE_METADATA_PATH, ...MCP_PATHS.map((path) => `${RESOURCE_METADATA_PATH}${path}`)];
 
   const exchanger = options.issuer && tokenExchanger(options.issuer);
 
@@ -85,7 +89,8 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
   return {
     async fetch(request) {
       const { pathname } = new URL(request.url);
-      if (pathname === MCP_PATH) {
+      const authenticate = gates.get(pathname);
+      if (authenticate) {
         const wrongHost = hostHeaderValidationResponse(request, allowedHosts);
         if (wrongHost) return wrongHost;
         const auth = await authenticate(request);
@@ -93,7 +98,7 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
         return mcp.fetch(request, { authInfo: auth });
       }
       if (pathname === HEALTH_PATH) return getOnly(request, () => Response.json({ status: "ok", version: VERSION }));
-      if (pathname === RESOURCE_METADATA_PATH) return getOnly(request, () => Response.json(resourceMetadata));
+      if (metadataPaths.includes(pathname)) return getOnly(request, () => Response.json(resourceMetadata));
       return Response.json({ error: "not_found" }, { status: 404 });
     },
     close: () => mcp.close(),
