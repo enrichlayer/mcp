@@ -47,6 +47,18 @@ test("lists the seven v3 tools and get_more as read-only, with input and output 
   }
 });
 
+test("get_company_posts, whose pages are free, does not say that a page read with get_more is charged, as get_company_profile does", async (t) => {
+  const { client } = await setup(t, () => ({ body: {} }));
+
+  const { tools } = await client.listTools();
+
+  const description = (name) => tools.find((tool) => tool.name === name).description;
+  assert.deepEqual(
+    [description("get_company_posts").includes("is charged"), description("get_company_profile").includes("is charged")],
+    [false, true],
+  );
+});
+
 test("fields with no value are left out of data, in the structured result and in the text", async (t) => {
   const { client } = await setup(t, () => ({
     body: { emailStatus: "valid", isDomainCatchall: null, mxRecords: [], company: { name: "Example", hq: { state: null } } },

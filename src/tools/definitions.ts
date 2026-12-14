@@ -20,12 +20,17 @@ function isGiven(value: unknown): boolean {
 
 const LIMIT = PAGE_BYTES.toLocaleString("en-US");
 
-const RESULT = [
+const RESULT_SHAPE = [
   "The result has the v3 answer in `data`, the credits charged for the call in `creditCost` and the `requestId` to quote to support.",
   "Fields with no value (null, empty lists, empty objects, empty text) are left out of `data`; for an optional section, a missing field means it found nothing or was not asked for.",
   `An answer is never longer than ${LIMIT} bytes: if the full answer is longer, \`data\` keeps every field and every list that fits, and each list it leaves out is named in \`more\` with its number of items, its approximate size, its number of pages and a \`cursor\` for get_more.`,
-  "A list that is in `data` is always complete. Reading a page with get_more is a new lookup and is charged.",
+  "A list that is in `data` is always complete.",
 ].join(" ");
+
+// Left out of the description of a tool whose calls are free.
+const MORE_IS_CHARGED = "Reading a page with get_more is a new lookup and is charged.";
+
+const RESULT = `${RESULT_SHAPE} ${MORE_IS_CHARGED}`;
 
 const SECTIONS = "Ask only for the sections you need: each one adds data, and most add to the cost.";
 
@@ -85,7 +90,7 @@ export const toolDefs: ToolDef[] = [
       "The archive is served from storage only, with no live lookup, and `maxAgeSeconds` is not accepted; it keeps growing as new posts are added, so a page can shift between calls.",
       "A 404 means the company page is unknown to the archive; get_company_profile may still find that company.",
       "The `activities` section of get_company_profile returns the first 10 posts of page 1.",
-      RESULT,
+      RESULT_SHAPE,
     ].join(" "),
   },
   {
