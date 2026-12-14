@@ -365,3 +365,35 @@ test("the HTTP server needs MCP_BASE_URL and AUTH_JWT_SECRET", () => {
     sentryEnvironment: undefined,
   });
 });
+
+test("a call of a missing tool on the hosted server gets the same answer on both protocols, writes no log line and never reaches the API", async (t) => {
+  const { api, lines, url } = await setup(t, () => ({ body: {} }));
+  const token = await signToken();
+  const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "enrich_credit_balance", arguments: {} } };
+  const meta = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": { name: "modern-client", version: "1.0.0" },
+    "io.modelcontextprotocol/clientCapabilities": {},
+  };
+  const modernHeaders = { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "enrich_credit_balance" };
+
+  const legacy = lastData(await (await post(url, call, { token, path: "/mcp" })).text()).result;
+  const modern = lastData(await (await post(url, { ...call, params: { ...call.params, _meta: meta } }, { token, path: "/mcp", headers: modernHeaders })).text()).result;
+
+  assert.equal(legacy.isError, true);
+  assert.equal(
+    legacy.content[0].text,
+    "`enrich_credit_balance` is a tool of the Enrich Layer v2 server. This is the v3 server, and it has no tool that does the same: tell the user that this server cannot do it, and stop. Do not work around it with other paid calls or with guesses. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
+  );
+  assert.deepEqual([modern.isError, modern.content], [legacy.isError, legacy.content]);
+  assert.equal(lines.length, 0);
+  assert.equal(api.requests.length, 0);
+});
+
+test("a tools/call request without a tool name is still refused as an invalid request", async (t) => {
+  const { url } = await setup(t, () => ({ body: {} }));
+
+  const response = await post(url, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { arguments: {} } }, { token: await signToken() });
+
+  assert.equal(lastData(await response.text()).error.code, -32602);
+});

@@ -152,6 +152,44 @@ Ask only for the sections you need: each one adds data, and most add to the cost
 - `find_work_emails` returns candidates, each with a validation verdict in `validity`; only `valid` is confirmed deliverable.
 - `validate_email` returns the verdict in `emailStatus`.
 
+### Server instructions
+
+When a client connects, the server sends instructions: what it covers, what it does not have, and four rules for using the tools. Add an optional section only when the user asked for that data. Start a live lookup only when the user asked for fresh data. Before making more than five paid calls, say how many the task takes. Do not repeat a lookup with guessed inputs. A client that passes server instructions to its model needs no prompt of its own for this. The tool descriptions stay complete for clients that do not.
+
+## Coming from the v2 server
+
+This server has other tools than the v2 server (`@enrichlayer/mcp-server`), and fewer of them. A call to a v2 tool comes back as a tool error that names the v3 tool to use, or says that v3 has none. A client that still shows the v2 tools has an old tool list: reconnect it.
+
+A dash means that v3 has no tool for it.
+
+| v2 tool | In v3 |
+| -- | -- |
+| `enrich_company_profile` | `get_company_profile` |
+| `enrich_company_lookup` | `search_companies` by name, `search_company_logos` by name or domain |
+| `enrich_company_id_lookup` | — |
+| `enrich_company_picture` | `get_company_profile` (`profileImageUrl`) or `search_company_logos` (`logoUrl`) |
+| `enrich_employee_list` | — |
+| `enrich_employee_count` | `get_company_profile` (`companySize.employeeCount`) |
+| `enrich_employee_search` | — |
+| `enrich_person_profile` | `get_person_profile` |
+| `enrich_person_lookup` | — |
+| `enrich_person_picture` | `get_person_profile` (`profileImageUrl`) |
+| `enrich_role_lookup` | — |
+| `enrich_reverse_email` | `get_person_profile` with `email` |
+| `enrich_reverse_phone` | — |
+| `enrich_work_email` | `get_person_profile` with `workEmail: "include"` |
+| `enrich_personal_contact` | `get_person_profile` with `phoneNumber: "include"` |
+| `enrich_personal_email` | `get_person_profile` with `personalEmail: "include"` |
+| `enrich_disposable_email` | `validate_email` (`isDisposable`) |
+| `enrich_school_profile` | — |
+| `enrich_student_list` | — |
+| `enrich_job_profile` | — |
+| `enrich_job_search` | — |
+| `enrich_job_count` | — |
+| `enrich_company_search` | `search_companies`, by name only |
+| `enrich_person_search` | — |
+| `enrich_credit_balance` | — |
+
 ## What a call returns
 
 - `data` — the v3 answer, with fields that have no value (null, empty lists, empty objects, empty text) left out. For an optional section, a missing field means it found nothing or was not asked for.
@@ -168,7 +206,7 @@ Pass the `cursor` to `get_more` to read the list one page at a time. Every page 
 
 A cursor repeats what identifies the profile, so a URL, username, email address, name, `q` or `domain` longer than 512 characters is refused before the call; pass a page URL without its tracking parameters.
 
-Errors come back as tool errors with a readable message, `creditCost`, `requestId` and the next step to take: invalid parameters (400), an invalid or missing key (401), not enough credits or no access (403), not found (404), no copy fresh enough (409, with the age of the newest cached copy), rate limit (429) and service errors (5xx). The server retries 429 and 5xx twice before it reports them.
+Errors come back as tool errors with a readable message, `creditCost`, `requestId` and the next step to take: invalid parameters (400), an invalid or missing key (401), not enough credits or no access (403), not found (404), no copy fresh enough (409, with the age of the newest cached copy), rate limit (429) and service errors (5xx). The server retries 429 and 5xx twice before it reports them. A call to a tool this server does not have also comes back as a tool error.
 
 ## Freshness and long calls
 
