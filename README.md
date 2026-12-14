@@ -198,7 +198,10 @@ The server behind `https://mcp.enrichlayer.com/v3/mcp` is the `enrichlayer-mcp-v
 | Path | What it does |
 | -- | -- |
 | `POST /v3/mcp` | MCP requests; needs a Bearer access token from the sign-in service |
+| `POST /mcp` | The same as `POST /v3/mcp` |
 | `GET /.well-known/oauth-protected-resource/v3/mcp` | Tells the client where to sign in |
+| `GET /.well-known/oauth-protected-resource/mcp` | The same document, for a client that connects to `/mcp` |
+| `GET /.well-known/oauth-protected-resource` | The same document, at the root |
 | `GET /v3/health` | `{"status":"ok","version":"<version>"}` |
 
 | Variable | Required | Default |
