@@ -232,6 +232,23 @@ test("a tampered or broken cursor is refused", () => {
   }
 });
 
+test("a cursor of the posts archive repeats its page of the archive and nothing else", () => {
+  const good = { v: 2, t: "a", a: { url: COMPANY_ARGS.url, page: 3, pageSize: 100 }, p: "posts", o: 40, h: "AbCdEfGh" };
+
+  assert.deepEqual(readCursor(encodeCursor(good)), good);
+  assert.deepEqual(readCursor(encodeCursor({ ...good, a: { url: COMPANY_ARGS.url } })), { ...good, a: { url: COMPANY_ARGS.url } });
+  for (const broken of [
+    encodeCursor({ ...good, a: { page: 3, pageSize: 100 } }),
+    encodeCursor({ ...good, a: { ...good.a, page: 0 } }),
+    encodeCursor({ ...good, a: { ...good.a, pageSize: 101 } }),
+    encodeCursor({ ...good, a: { ...good.a, page: "3" } }),
+    encodeCursor({ ...good, a: { ...good.a, maxAgeSeconds: 0 } }),
+    encodeCursor({ ...good, a: { ...good.a, activities: "include" } }),
+  ]) {
+    assert.equal(readCursor(broken), null, broken);
+  }
+});
+
 test("a cursor into one item of a list never reads another item after the list shifts", () => {
   const data = bigPerson({ roles: 3 });
   data.experience[0] = { ...data.experience[0], title: "Director", description: `Director work. ${"d".repeat(30000)}` };

@@ -1,6 +1,6 @@
 # Enrich Layer v3 MCP server
 
-An [MCP](https://modelcontextprotocol.io) server for the Enrich Layer v3 API on `api.enrichlayer.com`. It gives an AI agent seven tools: person and company profiles, company search, company logos, work email search, email validation and the next pages of a long answer.
+An [MCP](https://modelcontextprotocol.io) server for the Enrich Layer v3 API on `api.enrichlayer.com`. It gives an AI agent eight tools: person and company profiles, company posts, company search, company logos, work email search, email validation and the next pages of a long answer.
 
 The hosted server at `https://mcp.enrichlayer.com/v3/mcp` needs nothing installed: add the address to your client and sign in with your Enrich Layer account. You can also run the server on your own machine with an API key.
 
@@ -135,6 +135,7 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 | -- | -- | -- |
 | `get_person_profile` | `GET /v3/person` | One person by exactly one identifier: `profile` (LinkedIn URL or username), `email`, `twitter`, `facebook` or `github`. Optional sections: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`. |
 | `get_company_profile` | `GET /v3/company` | One company by its LinkedIn company or showcase page `url`. Optional sections: `funding`, `exits`, `acquisitions`, `extra`, `activities`. |
+| `get_company_posts` | `GET /v3/company/posts` | One page of the archive of posts of a company page (`url`), newest first: `page` counts from 1, `pageSize` is 1 to 100. Every page is free. Ask for `pageSize` 50 or less, so that the page fits in one answer; `get_company_profile` with `activities` returns the first 10 posts. |
 | `search_companies` | `GET /v3/company/search` | Companies matching a name (`q`), up to 10. |
 | `search_company_logos` | `GET /v3/company/logo` | Companies matching a name or domain (`q`), with logo URLs. |
 | `find_work_emails` | `GET /v3/email/prospect` | Work email candidates for `full_name`, or `first_name` and/or `last_name`, at a company `domain`. |

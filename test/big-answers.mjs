@@ -43,6 +43,22 @@ export function bigCompany({ points = 1500, affiliates = 60, locations = 45 } = 
   };
 }
 
+export function postsPage({ posts = 100, page = 1, total = 30_000 } = {}) {
+  const first = (page - 1) * posts;
+  return {
+    posts: Array.from({ length: posts }, (_, i) => ({
+      title: `Post ${first + i}: ${"an example thought ".repeat(8)}`.slice(0, 150),
+      url: `https://www.linkedin.com/feed/update/urn:li:activity:${7_000_000_000_000_000_000n + BigInt(first + i)}`,
+      publishedDate: day(5000 - first - i),
+      likes: 100 + ((first + i) % 900),
+      comments: 10 + ((first + i) % 90),
+    })),
+    page,
+    pageSize: posts,
+    total,
+  };
+}
+
 export function bigPerson({ roles = 33, posts = 100, related = 40, slug = "jane-example" } = {}) {
   return {
     slug: { linkedin: slug, github: null, facebook: null, twitter: null },

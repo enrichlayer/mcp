@@ -5,7 +5,7 @@ import { compact } from "../build/fit/compact.js";
 import { encodeCursor, readCursor, SECTIONS } from "../build/fit/cursor.js";
 import { v3Params } from "../build/generated/v3-params.js";
 import { INVALID_CURSOR, OUTDATED_CURSOR } from "../build/tools/definitions.js";
-import { bigCompany, bigPerson } from "./big-answers.mjs";
+import { bigCompany, bigPerson, postsPage } from "./big-answers.mjs";
 import { connectMcp, headers, startApi, testClient } from "./helpers.mjs";
 
 const COMPANY_URL = "https://www.linkedin.com/company/example-corp";
@@ -77,6 +77,45 @@ test("a page tells what the repeat call was charged", async (t) => {
 
   assert.equal(page.structuredContent.creditCost, 7);
   assert.equal(page.structuredContent.requestId, "req-2");
+});
+
+test("a page of 50 posts with titles of 150 characters comes whole in one answer", async (t) => {
+  const page = postsPage({ posts: 50, page: 2 });
+  const { api, client } = await setup(t, () => ({ body: page, headers: headers(0, "req-posts") }));
+
+  const result = await client.callTool({ name: "get_company_posts", arguments: { url: COMPANY_URL, page: 2, pageSize: 50 } });
+
+  assert.equal(page.posts[0].title.length, 150);
+  assert.equal(result.isError, undefined, result.content?.[0]?.text);
+  assert.deepEqual(result.structuredContent, { data: page, creditCost: 0, requestId: "req-posts" });
+  assert.ok(bytes(result.structuredContent) <= PAGE_BYTES, `the answer is ${bytes(result.structuredContent)} bytes`);
+  assert.equal(api.requests.length, 1);
+});
+
+test("a page of 100 such posts has its posts named in more, and get_more reads them to the end with none lost or repeated", async (t) => {
+  const page = postsPage({ posts: 100, page: 3 });
+  const { api, client } = await setup(t, (_, n) => ({ body: page, headers: headers(0, `req-${n}`) }));
+
+  const first = await client.callTool({ name: "get_company_posts", arguments: { url: COMPANY_URL, page: 3, pageSize: 100 } });
+  const entry = first.structuredContent.more.posts;
+  const { items, pages } = await readList(client, entry.cursor);
+
+  assert.ok(bytes(page) > PAGE_BYTES, `the page is ${bytes(page)} bytes`);
+  assert.ok(bytes(first.structuredContent) <= PAGE_BYTES);
+  assert.deepEqual(first.structuredContent.data, { page: 3, pageSize: 100, total: 30_000 });
+  assert.deepEqual(Object.keys(first.structuredContent.more), ["posts"]);
+  assert.equal(entry.items, 100);
+  assert.deepEqual(items, page.posts);
+  assert.equal(pages.length, 2);
+  assert.equal(entry.pages, 2);
+  assert.deepEqual(pages.map((one) => one.from), [0, pages[0].list.length]);
+  assert.equal(pages[1].nextCursor, null);
+  for (const one of pages) assert.ok(bytes(one) <= PAGE_BYTES, `the page at ${one.from} is ${bytes(one)} bytes`);
+  assert.deepEqual(pages.map((one) => [one.creditCost, one.requestId]), [[0, "req-2"], [0, "req-3"]]);
+  assert.deepEqual(
+    api.requests.map((request) => [request.path, request.query]),
+    api.requests.map(() => ["/v3/company/posts", { url: COMPANY_URL, page: "3", pageSize: "100" }]),
+  );
 });
 
 test("a broken or tampered cursor is refused without calling the API", async (t) => {
@@ -211,6 +250,7 @@ test("every value longer than the limit is refused before the call", async (t) =
   const long = "x".repeat(MAX_INPUT_CHARS + 1);
   const calls = [
     ["get_company_profile", { url: long }, "url"],
+    ["get_company_posts", { url: long }, "url"],
     ["get_person_profile", { profile: long }, "profile"],
     ["get_person_profile", { email: long }, "email"],
     ["get_person_profile", { twitter: long }, "twitter"],
@@ -238,12 +278,13 @@ test("with values at the limit, every answer and every page fits and every page 
   const person = { ...bigPerson(), slug: { linkedin: null } };
   const matches = Array.from({ length: 300 }, (_, i) => ({ companyName: `Example ${i}`, linkedinUrl: `https://www.linkedin.com/company/example-${i}`, domain: `example-${i}.com` }));
   const { client } = await setup(t, (request, n) => ({
-    body: request.path === "/v3/company" ? bigCompany() : request.path === "/v3/person" ? person : matches,
+    body: request.path === "/v3/company" ? bigCompany() : request.path === "/v3/person" ? person : request.path === "/v3/company/posts" ? postsPage() : matches,
     headers: headers(1, `req-${n}`),
   }));
   const atLimit = (prefix) => prefix + "a".repeat(MAX_INPUT_CHARS - prefix.length);
   const calls = [
     ["get_company_profile", { url: atLimit("https://www.linkedin.com/company/") }],
+    ["get_company_posts", { url: atLimit("https://www.linkedin.com/company/") }],
     ["get_person_profile", { profile: atLimit("https://www.linkedin.com/in/"), activities: "include" }],
     ["search_companies", { q: atLimit("") }],
   ];
