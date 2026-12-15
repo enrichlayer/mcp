@@ -154,7 +154,7 @@ Ask only for the sections you need: each one adds data, and most add to the cost
 
 ### Server instructions
 
-When a client connects, the server sends instructions: what it covers, what it does not have, and four rules for using the tools. Add an optional section only when the user asked for that data. Start a live lookup only when the user asked for fresh data. Before making more than five paid calls, say how many the task takes. Do not repeat a lookup with guessed inputs. A client that passes server instructions to its model needs no prompt of its own for this. The tool descriptions stay complete for clients that do not.
+When a client connects, the server sends instructions: what it covers, what it does not have, and five rules for using the tools. Answer a question about a specific company or person from a lookup here, not from general knowledge. Add an optional section only when the user asked for that data. Start a live lookup only when the user asked for fresh data. Before making more than five paid calls, say how many the task takes. Do not repeat a lookup with guessed inputs. A client that passes server instructions to its model needs no prompt of its own for this. The tool descriptions stay complete for clients that do not.
 
 ## Coming from the v2 server
 
