@@ -6,7 +6,7 @@ import { describeFailure, type MessageOptions } from "../errors.js";
 import { isOutdatedCursor, KIND_PATHS, kindOf, readCursor, sectionsLeft } from "../fit/cursor.js";
 import { firstPage, isWithin, nextPage } from "../fit/pages.js";
 import { v3Params } from "../generated/v3-params.js";
-import { answerTooLarge, INVALID_CURSOR, listGone, moreToolDef, OUTDATED_CURSOR, pageTooLarge, tooLongInput, toolDefs, type ToolDef, unknownParams } from "./definitions.js";
+import { answerTooLarge, INVALID_CURSOR, listGone, missingTool, moreToolDef, OUTDATED_CURSOR, pageTooLarge, TOOL_NAMES, tooLongInput, toolDefs, type ToolDef, unknownParams } from "./definitions.js";
 
 const moreEntry = z.object({
   items: z.number().int().optional(),
@@ -137,5 +137,11 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
         return isWithin(page, PAGE_BYTES) ? success(page) : failure(pageTooLarge(cursor.t, page.nextCursor, result));
       });
     },
+  );
+
+  // The SDK has no hook for a tool name it does not know, so its own tools/call handler is read through a protected method and wrapped.
+  const registered = server.server["_getRequestHandler"]("tools/call") as (request: unknown, ctx: ServerContext) => Promise<CallToolResult>;
+  server.server.setRequestHandler("tools/call", (request, ctx) =>
+    TOOL_NAMES.includes(request.params.name) ? registered(request, ctx) : failure(missingTool(request.params.name)),
   );
 }

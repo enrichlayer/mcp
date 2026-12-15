@@ -2,6 +2,8 @@ import { MAX_INPUT_CHARS, PAGE_BYTES } from "../config.js";
 import { CUT_OFF_ADVICE, SUPPORT_EMAIL } from "../errors.js";
 import { KIND_PATHS, type Kind } from "../fit/cursor.js";
 import { v3Params, type V3Path } from "../generated/v3-params.js";
+import { NOT_HERE_ADVICE, V2_POINTER } from "../instructions.js";
+import { V2_TOOLS } from "./v2-tools.js";
 
 export interface ToolDef {
   name: string;
@@ -227,4 +229,16 @@ export function unknownParams(tool: string, path: V3Path, params: Record<string,
   const renamed = unknown.filter((name) => Object.hasOwn(RENAMED_PARAMS, name));
   const rename = renamed.length > 0 ? `; ${renamed.map((name) => `\`${name}\` is now \`${RENAMED_PARAMS[name]}\``).join(" and ")}` : "";
   return `${list(unknown)} ${unknown.length === 1 ? "is not a parameter" : "are not parameters"} of ${tool}${rename}. Nothing was looked up or charged.`;
+}
+
+export const TOOL_NAMES = [...toolDefs.map((def) => def.name), moreToolDef.name];
+
+const STALE_TOOL_LIST = "If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client.";
+
+export function missingTool(name: string): string {
+  if (!Object.hasOwn(V2_TOOLS, name))
+    return `This server has no tool with that name. Its tools are ${TOOL_NAMES.slice(0, -1).join(", ")} and ${TOOL_NAMES.at(-1)}. If none of them does what the user needs, ${NOT_HERE_ADVICE} Nothing was looked up or charged.`;
+  const replacements = V2_TOOLS[name];
+  const advice = replacements.length > 0 ? `: use ${replacements.join(" or ")} instead.` : `, and it has no tool that does the same: ${NOT_HERE_ADVICE}${V2_POINTER}`;
+  return `\`${name}\` is a tool of the Enrich Layer v2 server. This is the v3 server${advice} ${STALE_TOOL_LIST} Nothing was looked up or charged.`;
 }
