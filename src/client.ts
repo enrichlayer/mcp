@@ -1,10 +1,17 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { TokenExchangeError } from "./auth/exchange.js";
 
+export interface FreeResults {
+  limit: number;
+  remaining: number;
+  resetSeconds: number;
+}
+
 export interface V3Result {
   data: unknown;
   creditCost: number | null;
   requestId: string | null;
+  freeResults?: FreeResults;
 }
 
 export interface V3ErrorBody {
@@ -19,6 +26,8 @@ export type V3Params = Record<string, string | number | boolean | undefined>;
 export interface V3Request {
   path: string;
   params: V3Params;
+  /** Sent as a JSON body in a POST; a request without one is a GET with `params` in the query string. */
+  body?: object;
   signal?: AbortSignal;
   clientName?: string;
   tool?: string;
@@ -49,6 +58,7 @@ export class V3ApiError extends Error {
     readonly body: V3ErrorBody,
     readonly creditCost: number | null,
     readonly requestId: string | null,
+    readonly retryAfterSeconds: number | null = null,
   ) {
     super(`Enrich Layer API error ${status}: ${body.description ?? body.name ?? "no details"}`);
     this.name = "V3ApiError";
@@ -94,9 +104,22 @@ function headerNumber(value: string | null): number | null {
   return Number.isFinite(number) ? number : null;
 }
 
-function retryAfterMs(response: Response): number | null {
+function retryAfterSeconds(response: Response): number | null {
   const seconds = headerNumber(response.headers.get("retry-after"));
-  return seconds === null || seconds < 0 ? null : Math.min(seconds * 1000, MAX_RETRY_AFTER_MS);
+  return seconds === null || seconds < 0 ? null : seconds;
+}
+
+function freeResultsOf(response: Response): FreeResults | undefined {
+  const limit = headerNumber(response.headers.get("x-enrichlayer-free-results-limit"));
+  const remaining = headerNumber(response.headers.get("x-enrichlayer-free-results-remaining"));
+  const resetSeconds = headerNumber(response.headers.get("x-enrichlayer-free-results-reset"));
+  return limit === null || remaining === null || resetSeconds === null ? undefined : { limit, remaining, resetSeconds };
+}
+
+// A wait longer than this is not a pause between two tries but a used-up allowance; the caller is told and nothing is repeated.
+function isWorthRetrying(response: Response, creditCost: number | null): boolean {
+  if (response.status === 429) return (retryAfterSeconds(response) ?? 0) * 1000 <= MAX_RETRY_AFTER_MS;
+  return response.status >= 500 && creditCost === 0;
 }
 
 function errorBody(text: string): V3ErrorBody {
@@ -126,7 +149,7 @@ export function userAgentFor(userAgent: string, clientName: string | undefined):
 }
 
 export function createV3Client(options: ClientOptions): CallV3 {
-  return async ({ path, params, signal, clientName }) => {
+  return async ({ path, params, body, signal, clientName }) => {
     const userAgent = userAgentFor(options.userAgent, clientName);
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
@@ -147,8 +170,14 @@ export function createV3Client(options: ClientOptions): CallV3 {
         let response: Response;
         try {
           response = await fetch(url, {
-            method: "GET",
-            headers: { Authorization: authorization, Accept: "application/json", "User-Agent": userAgent },
+            method: body ? "POST" : "GET",
+            headers: {
+              Authorization: authorization,
+              Accept: "application/json",
+              "User-Agent": userAgent,
+              ...(body && { "Content-Type": "application/json" }),
+            },
+            body: body ? JSON.stringify(body) : undefined,
             signal: abort,
           });
         } catch (error) {
@@ -160,11 +189,11 @@ export function createV3Client(options: ClientOptions): CallV3 {
 
         const creditCost = headerNumber(response.headers.get("x-enrichlayer-credit-cost"));
         const requestId = response.headers.get("x-request-id");
-        const retryable = response.status === 429 || response.status >= 500;
 
-        if (retryable && attempt < options.retryDelaysMs.length) {
+        if (isWorthRetrying(response, creditCost) && attempt < options.retryDelaysMs.length) {
           await response.body?.cancel();
-          await sleep(retryAfterMs(response) ?? options.retryDelaysMs[attempt], undefined, { signal: abort });
+          const wait = retryAfterSeconds(response);
+          await sleep(wait === null ? options.retryDelaysMs[attempt] : Math.min(wait * 1000, MAX_RETRY_AFTER_MS), undefined, { signal: abort });
           continue;
         }
 
@@ -176,9 +205,10 @@ export function createV3Client(options: ClientOptions): CallV3 {
           throw new V3InterruptedError(response.status, creditCost, requestId);
         }
         if (response.status === 401) options.credentials.rejected?.(authorization);
-        if (!response.ok) throw new V3ApiError(path, response.status, errorBody(text), creditCost, requestId);
+        if (!response.ok) throw new V3ApiError(path, response.status, errorBody(text), creditCost, requestId, retryAfterSeconds(response));
         try {
-          return { data: JSON.parse(text), creditCost, requestId };
+          const freeResults = freeResultsOf(response);
+          return { data: JSON.parse(text), creditCost, requestId, ...(freeResults && { freeResults }) };
         } catch {
           throw new V3ApiError(path, response.status, { description: "The answer is not valid JSON" }, creditCost, requestId);
         }

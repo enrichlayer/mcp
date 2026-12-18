@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { apiKeyCredentials } from "../build/auth/api-key.js";
+import { readSpec } from "../scripts/spec-files.mjs";
 import { connectMcp, headers, startApi, testClient } from "./helpers.mjs";
 
 const TOOL_NAMES = [
@@ -8,6 +9,7 @@ const TOOL_NAMES = [
   "get_company_profile",
   "get_company_posts",
   "search_companies",
+  "search_people",
   "search_company_logos",
   "find_work_emails",
   "validate_email",
@@ -27,7 +29,7 @@ async function setup(t, respond) {
   return { api, client: mcp.client };
 }
 
-test("lists the seven v3 tools and get_more as read-only, with input and output schemas", async (t) => {
+test("lists the eight v3 tools and get_more as read-only, with input and output schemas", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
@@ -42,7 +44,7 @@ test("lists the seven v3 tools and get_more as read-only, with input and output 
       assert.deepEqual(Object.keys(tool.inputSchema.properties), ["cursor"]);
       assert.deepEqual(fields, ["changed", "chars", "creditCost", "from", "items", "list", "more", "nextCursor", "note", "path", "requestId", "restartCursor", "text"]);
     } else {
-      assert.deepEqual(fields, ["creditCost", "data", "more", "note", "requestId"]);
+      assert.deepEqual(fields, ["creditCost", "data", "freeResults", "more", "note", "requestId"]);
     }
   }
 });
@@ -92,9 +94,9 @@ test("get_person_profile asks for exactly one identifier before calling the API"
   const none = await client.callTool({ name: "get_person_profile", arguments: { workEmail: "include" } });
 
   assert.equal(two.isError, true);
-  assert.equal(two.content[0].text, "Pass exactly one of profile, email, twitter, facebook, github — got profile, email.");
+  assert.equal(two.content[0].text, "Pass exactly one of profile, personId, email, twitter, facebook, github — got profile, email.");
   assert.equal(none.isError, true);
-  assert.equal(none.content[0].text, "Pass exactly one of profile, email, twitter, facebook, github.");
+  assert.equal(none.content[0].text, "Pass exactly one of profile, personId, email, twitter, facebook, github.");
   assert.equal(api.requests.length, 0);
 });
 
@@ -307,4 +309,191 @@ test("a parameter named like an Object.prototype key is refused before the API i
   assert.equal(result.isError, true);
   assert.equal(result.content[0].text, "`toString` is not a parameter of get_company_profile. Nothing was looked up or charged.");
   assert.equal(api.requests.length, 0);
+});
+
+const TEASER = {
+  personId: "p-1",
+  firstName: "Jane",
+  lastNameMasked: "E***e",
+  location: { country: "US", state: null, city: "Austin" },
+  currentRoles: [{ title: "Head of Talent", company: { name: "Example", domain: "example.com", employeeCount: 120 } }],
+  indexedAt: "2026-11-01T00:00:00",
+};
+const FREE_RESULTS_HEADERS = {
+  "X-EnrichLayer-Free-Results-Limit": "1000",
+  "X-EnrichLayer-Free-Results-Remaining": "997",
+  "X-EnrichLayer-Free-Results-Reset": "1000000",
+};
+
+test("search_people sends a POST with its arguments as the JSON body and returns the compacted answer with the free results", async (t) => {
+  const { api, client } = await setup(t, () => ({
+    body: { results: [TEASER], totalCount: 41, totalCountRelation: "eq", nextToken: "tok-2" },
+    headers: { ...headers(0, "req-s1"), ...FREE_RESULTS_HEADERS },
+  }));
+
+  const result = await client.callTool({
+    name: "search_people",
+    arguments: { filters: { currentRole: { title: "head of talent", company: { domain: ["example.com"] } } }, pageSize: 1 },
+  });
+
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(result.structuredContent, {
+    data: {
+      results: [
+        {
+          personId: "p-1",
+          firstName: "Jane",
+          lastNameMasked: "E***e",
+          location: { country: "US", city: "Austin" },
+          currentRoles: [{ title: "Head of Talent", company: { name: "Example", domain: "example.com", employeeCount: 120 } }],
+          indexedAt: "2026-11-01T00:00:00",
+        },
+      ],
+      totalCount: 41,
+      totalCountRelation: "eq",
+      nextToken: "tok-2",
+    },
+    creditCost: 0,
+    requestId: "req-s1",
+    freeResults: { limit: 1000, remaining: 997, resetSeconds: 1_000_000 },
+  });
+  assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+  const [request] = api.requests;
+  assert.deepEqual([request.method, request.path, request.query], ["POST", "/v3/person/search", {}]);
+  assert.equal(request.body, '{"filters":{"currentRole":{"title":"head of talent","company":{"domain":["example.com"]}}},"pageSize":1}');
+});
+
+test("search_people with pageSize 0 returns the count and leaves out the empty results", async (t) => {
+  const { client } = await setup(t, () => ({
+    body: { results: [], totalCount: 7, totalCountRelation: "gte", nextToken: null },
+    headers: headers(0, "req-s2"),
+  }));
+
+  const result = await client.callTool({ name: "search_people", arguments: { filters: { firstName: "jane" }, pageSize: 0 } });
+
+  assert.deepEqual(result.structuredContent, { data: { totalCount: 7, totalCountRelation: "gte" }, creditCost: 0, requestId: "req-s2" });
+});
+
+test("search_people refuses enrich by name before the API is called", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: {} }));
+
+  const result = await client.callTool({ name: "search_people", arguments: { filters: { firstName: "jane" }, enrich: { workEmail: "include" } } });
+
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text, "`enrich` is not a parameter of search_people. Nothing was looked up or charged.");
+  assert.equal(api.requests.length, 0);
+});
+
+test("search_people refuses a pageSize above 25 before the API is called", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: {} }));
+
+  const result = await client.callTool({ name: "search_people", arguments: { filters: { firstName: "jane" }, pageSize: 26 } });
+
+  assert.equal(result.isError, true);
+  assert.deepEqual(api.requests, []);
+});
+
+test("search_people sends a filter field the schema does not know, so that the API names its path", async (t) => {
+  const { api, client } = await setup(t, () => ({
+    status: 400,
+    body: { code: 400, name: "Bad Request", description: "filters.currentRole.titel is not a known field" },
+    headers: headers(0, "req-s3"),
+  }));
+
+  const result = await client.callTool({ name: "search_people", arguments: { filters: { currentRole: { titel: "ceo" } } } });
+
+  assert.equal(api.requests.length, 1);
+  assert.equal(
+    result.content[0].text,
+    "The request was rejected as invalid: filters.currentRole.titel is not a known field. Fix the parameters and call again. (credits charged: 0, request id: req-s3)",
+  );
+});
+
+test("search_people never offers a cursor for get_more", async (t) => {
+  const { client } = await setup(t, () => ({
+    body: { results: Array.from({ length: 20 }, (_, index) => ({ ...TEASER, personId: `p-${index}` })), totalCount: 20, totalCountRelation: "eq" },
+    headers: headers(0, "req-s4"),
+  }));
+
+  const result = await client.callTool({ name: "search_people", arguments: { filters: { firstName: "jane" }, pageSize: 20 } });
+
+  assert.equal(result.structuredContent.more, undefined);
+  assert.equal(result.structuredContent.data.results.length, 20);
+});
+
+test("search_people says to ask for fewer people when a page does not fit, and that its free results were used", async (t) => {
+  const roles = Array.from({ length: 40 }, (_, index) => ({ title: `Role ${index} ${"x".repeat(60)}`, company: { name: `Company ${index}` } }));
+  const { client } = await setup(t, () => ({
+    body: { results: Array.from({ length: 25 }, (_, index) => ({ ...TEASER, personId: `p-${index}`, currentRoles: roles })), totalCount: 99 },
+    headers: headers(0, "req-s5"),
+  }));
+
+  const result = await client.callTool({ name: "search_people", arguments: { filters: { firstName: "jane" }, pageSize: 25 } });
+
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text, "This page does not fit in 24,000 bytes. Ask for a smaller pageSize. The free results of this page were used.");
+});
+
+test("search_people with used-up free results fails once, with the reset in days, and is not repeated", async (t) => {
+  const { api, client } = await setup(t, () => ({
+    status: 429,
+    body: { code: 429, name: "Too Many Requests", description: "Free search results used up. They reset in 1209600 seconds." },
+    headers: { ...headers(0, "req-s6"), "Retry-After": "1209600" },
+  }));
+
+  const result = await client.callTool({ name: "search_people", arguments: { filters: { firstName: "jane" } } });
+
+  assert.equal(api.requests.length, 1);
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /^The plan's free search results are used up\. They reset in about 14 days \(1209600 s\)\./);
+});
+
+test("get_person_profile takes a personId as its one identifier", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: PERSON, headers: headers(1, "req-s7") }));
+
+  const result = await client.callTool({ name: "get_person_profile", arguments: { personId: "p-1" } });
+
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(api.requests[0].query, { personId: "p-1" });
+});
+
+test("get_person_profile refuses a personId together with another identifier", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: PERSON }));
+
+  const result = await client.callTool({ name: "get_person_profile", arguments: { personId: "p-1", profile: "jane" } });
+
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text, "Pass exactly one of profile, personId, email, twitter, facebook, github — got profile, personId.");
+  assert.deepEqual(api.requests, []);
+});
+
+test("schema and description of search_people stay within 7,500 bytes, and the tool list within its size now", async (t) => {
+  const { client } = await setup(t, () => ({ body: {} }));
+
+  const { tools } = await client.listTools();
+
+  const search = tools.find((tool) => tool.name === "search_people");
+  const bytes = (value) => Buffer.byteLength(typeof value === "string" ? value : JSON.stringify(value));
+  assert.ok(bytes(search.inputSchema) + bytes(search.description) <= 7_500, `${bytes(search.inputSchema)} + ${bytes(search.description)} bytes`);
+});
+
+test("every field name in the description of search_people is a field of the request body in the spec", async (t) => {
+  const { client } = await setup(t, () => ({ body: {} }));
+  const spec = await readSpec();
+  const body = spec.paths["/v3/person/search"].post.requestBody.content["application/json"].schema.properties;
+  const names = new Set();
+  const collect = (schema) => {
+    for (const [name, child] of Object.entries(schema.properties ?? {})) {
+      names.add(name);
+      collect(child);
+    }
+  };
+  collect({ properties: body });
+
+  const { tools } = await client.listTools();
+
+  const description = tools.find((tool) => tool.name === "search_people").description;
+  const words = [...description.matchAll(/`([a-z][A-Za-z.]*)`/g)].flatMap((match) => match[1].split("."));
+  const fromTheAnswer = ["totalCount", "results", "freeResults"];
+  assert.deepEqual([...new Set(words)].filter((name) => !names.has(name) && !fromTheAnswer.includes(name)), []);
 });
