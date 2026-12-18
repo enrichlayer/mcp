@@ -4,9 +4,10 @@ import type { CallV3, V3Params } from "../client.js";
 import { CACHE_ONLY_MAX_AGE_SECONDS, PAGE_BYTES, SSE_KEEP_ALIVE_MS } from "../config.js";
 import { describeFailure, type MessageOptions } from "../errors.js";
 import { isOutdatedCursor, KIND_PATHS, kindOf, readCursor, sectionsLeft } from "../fit/cursor.js";
+import { compact } from "../fit/compact.js";
 import { firstPage, isWithin, nextPage } from "../fit/pages.js";
 import { v3Params } from "../generated/v3-params.js";
-import { answerTooLarge, INVALID_CURSOR, listGone, missingTool, moreToolDef, OUTDATED_CURSOR, pageTooLarge, TOOL_NAMES, tooLongInput, toolDefs, type ToolDef, unknownParams } from "./definitions.js";
+import { answerTooLarge, INVALID_CURSOR, listGone, missingTool, moreToolDef, OUTDATED_CURSOR, pageTooLarge, SEARCH_PAGE_TOO_LARGE, TOOL_NAMES, tooLongInput, toolDefs, type ToolDef, unknownParams } from "./definitions.js";
 
 const moreEntry = z.object({
   items: z.number().int().optional(),
@@ -21,6 +22,7 @@ function outputSchema(returns: ToolDef["returns"]) {
     data: returns === "array" ? z.array(z.looseObject({})) : z.looseObject({}),
     creditCost: z.number().nullable(),
     requestId: z.string().nullable(),
+    freeResults: z.object({ limit: z.number().int(), remaining: z.number().int(), resetSeconds: z.number().int() }).optional(),
     more: z.record(z.string(), moreEntry).optional(),
     note: z.string().optional(),
   });
@@ -98,10 +100,16 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
         return answer(ctx, async () => {
           const result = await callV3({
             path: def.path,
-            params: params as V3Params,
+            params: def.isBody ? {} : (params as V3Params),
+            ...(def.isBody && { body: params }),
             signal: ctx.mcpReq.signal,
             clientName: server.server.getClientVersion()?.name,
           });
+          if (def.isBody) {
+            const { freeResults, creditCost, requestId } = result;
+            const page = { data: compact(result.data), creditCost, requestId, ...(freeResults && { freeResults }) };
+            return isWithin(page, PAGE_BYTES) ? success(page) : failure(SEARCH_PAGE_TOO_LARGE);
+          }
           const kind = kindOf(def.path);
           const page = firstPage(result, { kind, args: params, budget: PAGE_BYTES });
           return isWithin(page, PAGE_BYTES) ? success(page) : failure(answerTooLarge(def.name, sectionsLeft(kind, params, page.data), result));

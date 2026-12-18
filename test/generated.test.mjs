@@ -30,3 +30,40 @@ test("renderParams leaves out the API's rule for several identifiers", () => {
     '    "profile": z.string().optional().describe("LinkedIn username or profile URL."),',
   ]);
 });
+
+test("renderParams writes the properties of a JSON request body, without descriptions and text limits, and leaves out the ones a tool does not offer", () => {
+  const spec = {
+    info: { version: "0" },
+    paths: {
+      "/v3/person/search": {
+        post: {
+          requestBody: {
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["filters"],
+                  properties: {
+                    filters: {
+                      type: "object",
+                      description: "At least one filter.",
+                      minProperties: 1,
+                      properties: { firstName: { type: "string", maxLength: 2000, description: "A name." }, tags: { type: "array", items: { type: "string" }, maxItems: 5 } },
+                    },
+                    pageSize: { type: "integer", minimum: 0, maximum: 100, default: 10 },
+                    enrich: { type: "object", properties: { workEmail: { type: "string" } } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+  const lines = renderParams(spec).split("\n").filter((line) => line.startsWith("    "));
+  assert.deepEqual(lines, [
+    '    "filters": z.fromJSONSchema({"type":"object","properties":{"firstName":{"type":"string"},"tags":{"type":"array","items":{"type":"string"}}}}),',
+    '    "pageSize": z.fromJSONSchema({"type":"integer","minimum":0,"maximum":25}).optional(),',
+  ]);
+});

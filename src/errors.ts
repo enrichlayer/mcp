@@ -3,6 +3,7 @@ import { TokenExchangeError } from "./auth/exchange.js";
 import { V3ApiError, V3InterruptedError, V3NetworkError, V3TimeoutError } from "./client.js";
 
 const DAY_SECONDS = 86_400;
+const RATE_LIMIT_WINDOW_SECONDS = 60;
 export const SUPPORT_EMAIL = "support@enrichlayer.com";
 
 export const CUT_OFF_ADVICE =
@@ -47,6 +48,13 @@ function apiErrorMessage(error: V3ApiError, hosted: boolean, signedIn: boolean):
         ? ` The newest cached copy is ${Math.floor(age / DAY_SECONDS)} days old (${age} s). Call again later, or set maxAgeSeconds to at least ${age} to accept it.`
         : " Call again later, or raise maxAgeSeconds to accept an older cached copy.";
     return `No copy is fresh enough and a live lookup did not succeed: ${reason}.${cached}`;
+  }
+  if (error.status === 410)
+    return `The search ended: ${reason}. Call again without \`nextToken\`, with the filters you want.`;
+  if (error.status === 429 && (error.retryAfterSeconds ?? 0) > RATE_LIMIT_WINDOW_SECONDS) {
+    const seconds = error.retryAfterSeconds!;
+    const wait = seconds >= DAY_SECONDS ? `about ${Math.round(seconds / DAY_SECONDS)} days (${seconds} s)` : `${seconds} s`;
+    return `The plan's free search results are used up. They reset in ${wait}. Tell the user, and do not search again before then. get_person_profile with a personId you already have still works and is charged as a profile lookup.`;
   }
   if (error.status === 429)
     return `Rate limit reached for this account: ${reason}. The limit is counted per account, and new accounts have a very small limit until their first payment; wait a minute and call again.`;

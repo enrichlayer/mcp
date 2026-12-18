@@ -1,7 +1,7 @@
 // Fail when the published v3 spec differs from the copy in spec/v3-openapi.json.
 // Usage: node scripts/check-published-spec.mjs
 import { readFile } from "node:fs/promises";
-import { queryParams } from "./params-source.mjs";
+import { bodyParams, queryParams } from "./params-source.mjs";
 import { SPEC_PATH, SPEC_URL } from "./spec-files.mjs";
 
 let response;
@@ -33,8 +33,9 @@ for (const path of Object.keys(before.paths)) {
     changes.push(`removed path ${path}`);
     continue;
   }
-  const old = new Map(queryParams(before, path).map((param) => [param.name, JSON.stringify(param)]));
-  const now = new Map(queryParams(after, path).map((param) => [param.name, JSON.stringify(param)]));
+  const inputs = (spec) => [...queryParams(spec, path), ...bodyParams(spec, path)].map((param) => [param.name, JSON.stringify(param)]);
+  const old = new Map(inputs(before));
+  const now = new Map(inputs(after));
   for (const name of now.keys()) if (!old.has(name)) changes.push(`${path}: new param ${name}`);
   for (const [name, value] of old) {
     if (!now.has(name)) changes.push(`${path}: removed param ${name}`);

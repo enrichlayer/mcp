@@ -31,6 +31,35 @@ export function queryParams(spec, path) {
     });
 }
 
+// Body properties the tools do not offer, and caps a tool puts below what the API allows.
+const BODY_LEFT_OUT = { "/v3/person/search": ["enrich"] };
+const BODY_MAXIMUMS = { "/v3/person/search": { pageSize: 25 } };
+
+const KEPT_KEYWORDS = ["type", "enum", "minimum", "maximum", "required"];
+
+// Keeps what a model needs to build the request: types, allowed values, integer bounds, required fields and the nesting.
+// Descriptions and text limits are left to the API, which refuses a bad request with the path of the field, free of charge.
+function strippedSchema(schema) {
+  const kept = {};
+  for (const keyword of KEPT_KEYWORDS) if (schema[keyword] !== undefined) kept[keyword] = schema[keyword];
+  if (schema.properties) kept.properties = Object.fromEntries(Object.entries(schema.properties).map(([name, child]) => [name, strippedSchema(child)]));
+  if (schema.items) kept.items = strippedSchema(schema.items);
+  return kept;
+}
+
+export function bodyParams(spec, path) {
+  const schema = resolveRef(spec, spec.paths[path].post?.requestBody?.content?.["application/json"]?.schema ?? {});
+  const left = BODY_LEFT_OUT[path] ?? [];
+  return Object.entries(schema.properties ?? {})
+    .filter(([name]) => !left.includes(name))
+    .map(([name, child]) => {
+      const kept = strippedSchema(resolveRef(spec, child));
+      const maximum = BODY_MAXIMUMS[path]?.[name];
+      if (maximum !== undefined) kept.maximum = Math.min(kept.maximum ?? maximum, maximum);
+      return { name, required: (schema.required ?? []).includes(name), schema: kept };
+    });
+}
+
 const SEVERAL_IDENTIFIERS_SENTENCE = /\s*If several identifiers are given[^.]*(?:\.|$)\s*/g;
 
 function zodFor(path, param) {
@@ -62,7 +91,12 @@ function zodFor(path, param) {
 
 export function renderParams(spec) {
   const blocks = Object.keys(spec.paths).map((path) => {
-    const lines = queryParams(spec, path).map((param) => `    ${JSON.stringify(param.name)}: ${zodFor(path, param)},`);
+    const lines = [
+      ...queryParams(spec, path).map((param) => `    ${JSON.stringify(param.name)}: ${zodFor(path, param)},`),
+      ...bodyParams(spec, path).map(
+        (param) => `    ${JSON.stringify(param.name)}: z.fromJSONSchema(${JSON.stringify(param.schema)})${param.required ? "" : ".optional()"},`,
+      ),
+    ];
     return `  ${JSON.stringify(path)}: {\n${lines.join("\n")}\n  },`;
   });
   return [

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { toolDefs } from "../build/tools/definitions.js";
+import { SEARCH_PAGE_SIZE_MAX, toolDefs } from "../build/tools/definitions.js";
 import { readSpec } from "../scripts/spec-files.mjs";
 import { connectMcp, testClient } from "./helpers.mjs";
 
@@ -12,6 +12,14 @@ function specParams(path) {
   for (const param of params) assert.equal(param.$ref, undefined, `${path}: $ref params are not handled by this check`);
   return params.filter((param) => param.in === "query");
 }
+
+function specBody(path) {
+  const schema = spec.paths[path].post?.requestBody.content["application/json"].schema;
+  return { properties: schema?.properties ?? {}, required: schema?.required ?? [] };
+}
+
+const LEFT_OUT_OF_THE_BODY = { "/v3/person/search": ["enrich"] };
+const BODY_MAXIMUMS = { "/v3/person/search": { pageSize: SEARCH_PAGE_SIZE_MAX } };
 
 function withoutSafeIntegerBound(value) {
   return Math.abs(value) === Number.MAX_SAFE_INTEGER ? undefined : value;
@@ -29,14 +37,22 @@ test("tool input schemas, as MCP clients get them, match the v3 spec", async (t)
   for (const def of toolDefs) {
     const tool = tools.find((candidate) => candidate.name === def.name);
     const params = specParams(def.path);
+    const body = specBody(def.path);
+    const bodyNames = Object.keys(body.properties).filter((name) => !LEFT_OUT_OF_THE_BODY[def.path]?.includes(name));
     const properties = tool.inputSchema.properties;
 
-    assert.deepEqual(Object.keys(properties).sort(), params.map((param) => param.name).sort(), `${def.name}: param names`);
+    assert.deepEqual(Object.keys(properties).sort(), [...params.map((param) => param.name), ...bodyNames].sort(), `${def.name}: param names`);
     assert.deepEqual(
       [...(tool.inputSchema.required ?? [])].sort(),
-      params.filter((param) => param.required).map((param) => param.name).sort(),
+      [...params.filter((param) => param.required).map((param) => param.name), ...body.required].sort(),
       `${def.name}: required params`,
     );
+    for (const name of bodyNames) {
+      const property = properties[name];
+      const expected = body.properties[name];
+      assert.equal(property.type, expected.type, `${def.name}.${name}: type`);
+      assert.equal(property.maximum, BODY_MAXIMUMS[def.path]?.[name] ?? expected.maximum, `${def.name}.${name}: maximum`);
+    }
     for (const param of params) {
       const property = properties[param.name];
       assert.equal(property.type, param.schema.type, `${def.name}.${param.name}: type`);
@@ -45,4 +61,16 @@ test("tool input schemas, as MCP clients get them, match the v3 spec", async (t)
       assert.equal(withoutSafeIntegerBound(property.maximum), param.schema.maximum, `${def.name}.${param.name}: maximum`);
     }
   }
+});
+
+test("the page size cap of search_people is not above what the spec allows", () => {
+  const pageSize = specBody("/v3/person/search").properties.pageSize;
+
+  assert.ok(SEARCH_PAGE_SIZE_MAX <= pageSize.maximum);
+});
+
+test("every path of the spec with a body has its body in application/json", () => {
+  const withBody = Object.entries(spec.paths).filter(([, item]) => item.post);
+
+  assert.deepEqual(withBody.map(([path, item]) => [path, Object.keys(item.post.requestBody.content)]), [["/v3/person/search", ["application/json"]]]);
 });

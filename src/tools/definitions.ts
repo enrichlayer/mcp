@@ -11,14 +11,18 @@ export interface ToolDef {
   description: string;
   path: V3Path;
   returns: "object" | "array";
+  /** The parameters are sent as a JSON body in a POST, and the answer is not cut into pages for get_more. */
+  isBody?: boolean;
   checkParams?: (params: Record<string, unknown>) => string | null;
 }
 
-const PERSON_IDENTIFIERS = ["profile", "email", "twitter", "facebook", "github"];
+const PERSON_IDENTIFIERS = ["profile", "personId", "email", "twitter", "facebook", "github"];
 
 function isGiven(value: unknown): boolean {
   return typeof value === "string" ? value.trim() !== "" : value !== undefined;
 }
+
+export const SEARCH_PAGE_SIZE_MAX = 25;
 
 const LIMIT = PAGE_BYTES.toLocaleString("en-US");
 
@@ -44,6 +48,24 @@ const FRESHNESS = [
 
 const VERDICTS = "`valid`, `invalid`, `catchall`, `malformed` or another value";
 
+const SEARCH_PEOPLE = [
+  "Search people by filters and get a page of teasers: `personId`, first name, masked last name, location and current roles with their company.",
+  "A teaser is not a profile: to get the full profile of a person, call get_person_profile with the `personId`.",
+  "`pageSize` 0 returns only `totalCount`, the number of people who match, and uses no free results: use it to count.",
+  "`filters` needs at least one field. Separate fields are ANDed, and a list matches any of its values.",
+  "Text fields (`firstName`, `lastName`, `headline`, `about`, `skills`, `industries`, `interests`, and the `title`, `description` and `name` fields inside `currentRole`, `pastRole` and `education`) take a Boolean expression: words, \"quoted phrases\" (a quoted phrase matches the whole value), parentheses, `OR`, `AND` (implied between words) and `NOT` or `-` right before a word, for example `data engineer -intern`.",
+  "Operators need a space on each side, and a lone operator such as `OR` is refused.",
+  "All fields inside `currentRole`, `pastRole` or `education` must hold for the same position or school. Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`.",
+  "To find who holds a role at a company, set `currentRole` with `title` and `company` (`name`, `domain` or `profileUrl`).",
+  "`location` takes lists of `countryCode` (two letters), `region` and `city`.",
+  "`exclude` leaves people out; `exclude.personId` leaves out teasers already seen.",
+  `The search costs no credits, and every person returned uses one of the plan's free results, so ask for few: the default \`pageSize\` is 10 and the most is ${SEARCH_PAGE_SIZE_MAX}.`,
+  "`freeResults` in the answer shows how many are left. When the free results are used up the call fails and says when they reset.",
+  "When there is a next page, the answer has `nextToken`: send it with the same `filters` and `exclude` to read that page; a changed `filters` or `exclude` ends the search.",
+  "A field with no value, and an empty `results`, are left out of the answer.",
+  "This search is in beta and may change.",
+].join(" ");
+
 export const toolDefs: ToolDef[] = [
   {
     name: "get_person_profile",
@@ -51,7 +73,7 @@ export const toolDefs: ToolDef[] = [
     path: "/v3/person",
     returns: "object",
     description: [
-      "Look up one person by exactly one identifier: `profile` (LinkedIn profile URL or username), `email`, `twitter`, `facebook` or `github`.",
+      "Look up one person by exactly one identifier: `profile` (LinkedIn profile URL or username), `personId` (from search_people), `email`, `twitter`, `facebook` or `github`.",
       "Optional sections add data to the answer and to the cost of the call: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`.",
       SECTIONS,
       "`personalEmail` and `workEmail` return only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: \"include\"`: if no entry in `contactInformation.emails` has `type: \"work\"`, no work email was found here, and find_work_emails with the person's name and company domain may still find candidates.",
@@ -104,6 +126,14 @@ export const toolDefs: ToolDef[] = [
       "Search companies by name (`q`). Returns up to 10 matches with the company name, logo URL, domain, industry, size, location and LinkedIn URL; pass the LinkedIn URL to get_company_profile for the full profile.",
       RESULT,
     ].join(" "),
+  },
+  {
+    name: "search_people",
+    title: "Search People",
+    path: "/v3/person/search",
+    returns: "object",
+    isBody: true,
+    description: SEARCH_PEOPLE,
   },
   {
     name: "search_company_logos",
@@ -166,6 +196,7 @@ const LONG_INPUT_ADVICE: Record<string, string> = {
   twitter: "pass the username, or the profile URL without tracking parameters",
   facebook: "pass the username, or the profile URL without tracking parameters",
   github: "pass the username, or the profile URL without tracking parameters",
+  personId: "pass the personId exactly as search_people returned it",
   email: "pass a single email address",
   q: "pass a shorter name or domain",
   full_name: "pass the name only",
@@ -210,6 +241,8 @@ export function answerTooLarge(tool: string, sections: string[], charge: Charge)
       : ", so it cannot be returned through MCP.";
   return `This answer does not fit in ${LIMIT} bytes even with its long lists left out${next} ${chargedWithSupport(charge)}`;
 }
+
+export const SEARCH_PAGE_TOO_LARGE = `This page does not fit in ${LIMIT} bytes. Ask for a smaller pageSize. The free results of this page were used.`;
 
 export function pageTooLarge(kind: Kind, nextCursor: string | null, charge: Charge): string {
   const skip = nextCursor ? ` To skip this item and read the rest of the list, call get_more with the cursor ${nextCursor}.` : "";
