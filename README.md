@@ -269,6 +269,11 @@ The server behind `https://mcp.enrichlayer.com/v3/mcp` is the `enrichlayer-mcp-v
 | `ENRICHLAYER_API_BASE_URL` | no | `https://api.enrichlayer.com` |
 | `MCP_ALLOWED_ORIGINS` | no | comma-separated exact origins (scheme, host, optional port; no path, no trailing slash) whose browser clients may call the MCP and discovery paths, in addition to `MCP_BASE_URL`, `localhost` and `127.0.0.1` on any port; an entry that is not an exact origin stops the start-up |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | no | errors are not reported |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | no | tracing and metrics are off |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | no | uses `OTEL_EXPORTER_OTLP_ENDPOINT` |
+| `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | no | uses `OTEL_EXPORTER_OTLP_ENDPOINT` when tracing is enabled |
+| `MCP_TRACE_SAMPLE_RATE` | no | `0.1` (a number from `0` to `1`) |
+| `MCP_OTEL_EXTRA_MODULES` | no | — (comma-separated modules that add span processors; read only when tracing is enabled) |
 | `AUTH_ISSUER` | no | — (the sign-in service whose ES256 tokens are accepted, e.g. `https://auth.enrichlayer.com`) |
 | `AUTH_MCP_AUDIENCE` | no | — (the `aud` its access tokens carry for this server) |
 | `AUTH_API_AUDIENCE` | no | — (the audience requested for the token the REST API accepts) |
@@ -285,6 +290,28 @@ With all five, the server also accepts ES256 access tokens from `AUTH_ISSUER`, a
 An ES256 token never reaches the REST API and never stands for an API key. For each call the server exchanges it at `<AUTH_ISSUER>/token` (RFC 8693 token exchange, client credentials over HTTP Basic, `audience` = `AUTH_API_AUDIENCE`, no redirects followed) and calls the API with the token it gets back. That token is reused until 30 s before it expires, separately for every incoming token and grant, and is asked for again on every retry; a token that comes without `expires_in` serves only its own call. A `401` from the API drops it, so the next call exchanges again and a revoked grant is refused at once. The wait for the exchange counts against the call's time limit and ends when the client cancels the call; the exchange itself goes on for other calls that share it. If the exchange fails, the tool call fails. Only an `invalid_grant` refusal, such as a revoked grant, tells the user to sign in again; any other refusal, an answer that cannot be read and an exchange that does not finish within the call's time limit are the server's to fix: the user is told to try again later and the error is reported. API refusals tell a signed-in user to sign in again rather than to fix an API key they do not have.
 
 Each tool call writes one JSON line to stdout with the tool, the API status, `creditCost`, `requestId`, the time it took and the client name; keys, tokens and parameters are never logged.
+
+### Optional telemetry
+
+The HTTP command loads OpenTelemetry only when `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set. It sends traces over OTLP/gRPC and, when a general or metrics endpoint is configured, sends metrics over OTLP/gRPC too. A metrics endpoint alone does not enable telemetry. The stdio command never loads the OpenTelemetry SDK.
+
+Each tool call starts a new trace. Valid `traceparent` contexts in MCP `params._meta` and HTTP headers become links; they never select the parent or the sample decision. Outbound API requests carry the new trace's `traceparent` and `sentry-trace` headers. Trace sampling defaults to **10%**, configurable through `MCP_TRACE_SAMPLE_RATE`; this default was chosen without Sentry quota information. When a Sentry DSN is set, the same sampled traces go to Sentry. Error reporting keeps working independently of trace sampling.
+
+Every tool call records a SERVER span, including calls excluded from trace export. Its `enrichlayer.tool_call.*` attributes describe the integration (`mcp`), package version, tool, client, entry path, status class, truncated duration in milliseconds, total credit cost and ordered API request IDs. Retries contribute their response costs and IDs too. An unknown cost omits `credit_cost`; a call with no API requests costs zero. Client names are matched without regard to case against `claude`, `claude-code`, `claude-desktop`, `codex`, `cursor`, `vscode`, `windsurf` and `antigravity`; other names become `other`. Unknown tool names also become `other`. Entry paths are set explicitly to `/mcp` or `/v3/mcp`.
+
+Status classes are `ok`, `4xx`, `5xx`, `timeout`, `cut`, `cancelled` and `error`. Failed calls also have an `error.type` from `4xx`, `5xx`, `timeout`, `cut`, `network`, `exchange`, `cancelled` and `error`. The seconds histogram `mcp.server.operation.duration` records every call, including unsampled calls, with only `mcp.method.name`, `gen_ai.tool.name`, `enrichlayer.tool_call.entry` and, on failure, `error.type` as labels.
+
+Lookup arguments, credentials, URL queries and fragments are removed from telemetry before export, including span names and events and Sentry error events. The API still receives the lookup arguments it needs. Tool results and lookup arguments are never attached to spans.
+
+#### Extra span processors
+
+A deployment can add its own span processors without changing this package: set `MCP_OTEL_EXTRA_MODULES` to a comma-separated list of modules. Paths starting with `.` or `/` resolve from the working directory; anything else is imported as a package name, so it must be installed next to this server. The variable is read only by the HTTP command, and only when tracing is enabled; the stdio command never reads it.
+
+Each module exports `createSpanProcessors(context)`, or a default function, that returns one span processor or an array of them, directly or as a promise. `context` holds `serviceName` and `serviceVersion`. The processors run after redaction, so they see the same scrubbed spans as the exporters. They receive every tool call's SERVER span, including calls that trace sampling leaves out of export, so a processor can count or store every call while traces stay sampled.
+
+Extra modules fail open. A module that cannot be imported, that does not return span processors, or whose import and factory together take longer than 5 seconds, is skipped with one line on stderr naming only its position in the list, and the server starts without it. An error thrown or a promise rejected by a processor's `onStart`, `onEnding` or `onEnd` is caught and reported once; it never fails a tool call.
+
+On shutdown, after the HTTP drain, the server waits up to 5 seconds for tool calls still running to end their spans, so every processor sees them. Then each processor's `forceFlush()` and `shutdown()` run, each limited to 5 seconds and settling on its own, before errors are flushed to Sentry.
 
 A tag `v<version>` also builds the image `ghcr.io/enrichlayer/mcp:<version>`. To build and run it locally:
 

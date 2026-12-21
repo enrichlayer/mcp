@@ -11,6 +11,7 @@ import { logCalls, type LogWriter } from "./call-log.js";
 import { createV3Client } from "./client.js";
 import { REQUEST_TIMEOUT_MS, RETRY_DELAYS_MS, SSE_KEEP_ALIVE_MS, USER_AGENT, VERSION } from "./config.js";
 import { createServer } from "./server.js";
+import type { HttpTelemetry } from "./telemetry-types.js";
 
 export const MCP_PATHS = ["/v3/mcp", "/mcp"];
 export const HEALTH_PATH = "/v3/health";
@@ -48,6 +49,7 @@ export interface HttpAppOptions {
   keepAliveMs?: number;
   timeoutMs?: number;
   retryDelaysMs?: number[];
+  telemetry?: HttpTelemetry;
 }
 
 export interface HttpApp {
@@ -88,13 +90,16 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
       credentials: tokenCredentials(authInfo, exchanger),
       timeoutMs: options.timeoutMs ?? REQUEST_TIMEOUT_MS,
       retryDelaysMs: options.retryDelaysMs ?? RETRY_DELAYS_MS,
+      onResponse: (response) => options.telemetry?.response(response),
     });
-    const logged = logCalls(callV3, options.write, options.onError);
+    const observed = options.telemetry?.calls(callV3) ?? callV3;
+    const logged = logCalls(observed, options.write, options.onError);
     const httpUserAgent = requestInfo?.headers.get("user-agent") ?? undefined;
     return createServer((request) => logged({ ...request, clientName: request.clientName ?? httpUserAgent }), {
       hosted: true,
       signedIn: isExchangedToken(authInfo),
       progressMs: options.keepAliveMs,
+      telemetry: options.telemetry,
     });
   };
 
@@ -121,7 +126,8 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
         );
       const auth = await authenticate(request);
       if (auth instanceof Response) return auth;
-      return mcp.fetch(request, { authInfo: auth });
+      const run = () => mcp.fetch(request, { authInfo: auth });
+      return options.telemetry ? options.telemetry.request(request, run) : run();
     }
     if (pathname === HEALTH_PATH) return getOnly(request, () => Response.json({ status: "ok", version: VERSION }));
     if (metadataPaths.includes(pathname)) return getOnly(request, () => Response.json(resourceMetadata));
