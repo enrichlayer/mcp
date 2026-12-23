@@ -17,6 +17,7 @@ try {
     baseUrl: config.baseUrl,
     jwtSecret: config.jwtSecret,
     issuer: config.issuer,
+    allowedOrigins: config.allowedOrigins,
     apiBaseUrl: apiBaseUrl(),
     write: (line) => console.log(line),
     onError: report,

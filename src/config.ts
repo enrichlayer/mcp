@@ -25,8 +25,19 @@ export interface HttpConfig {
   jwtSecret: string;
   /** Set only when all five AUTH_* issuer settings are; see issuerConfig. */
   issuer?: IssuerConfig;
+  /** Origins, besides the base URL's and localhost's, whose browser clients may call the MCP and discovery paths. */
+  allowedOrigins: string[];
   sentryDsn?: string;
   sentryEnvironment?: string;
+}
+
+function allowedOrigins(value: string | undefined): string[] {
+  const origins = (value ?? "").split(",").map((entry) => entry.trim()).filter(Boolean);
+  for (const origin of origins) {
+    if (!URL.canParse(origin) || new URL(origin).origin !== origin)
+      throw new Error(`MCP_ALLOWED_ORIGINS has an entry that is not an exact origin (scheme, host and optional port, no path or trailing slash): ${origin}`);
+  }
+  return origins;
 }
 
 export function httpConfig(env: NodeJS.ProcessEnv = process.env): HttpConfig {
@@ -43,6 +54,7 @@ export function httpConfig(env: NodeJS.ProcessEnv = process.env): HttpConfig {
     baseUrl,
     jwtSecret,
     ...(issuer && { issuer }),
+    allowedOrigins: allowedOrigins(env.MCP_ALLOWED_ORIGINS),
     sentryDsn: env.SENTRY_DSN || undefined,
     sentryEnvironment: env.SENTRY_ENVIRONMENT || undefined,
   };

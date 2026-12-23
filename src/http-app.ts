@@ -17,12 +17,31 @@ export const HEALTH_PATH = "/v3/health";
 export const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
 const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
 const SCOPE = "api";
+const CORS_METHODS = "GET, POST, DELETE, OPTIONS";
+const CORS_REQUEST_HEADERS = "Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id, Last-Event-ID";
+const CORS_EXPOSED_HEADERS = "WWW-Authenticate, Mcp-Session-Id";
+const PREFLIGHT_MAX_AGE_SECONDS = "600";
+
+function isLocalOrigin(origin: string): boolean {
+  const { protocol, hostname } = new URL(origin);
+  return (protocol === "http:" || protocol === "https:") && LOCAL_HOSTS.includes(hostname);
+}
+
+function withCors(response: Response, origin: string): Response {
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", origin);
+  headers.set("Access-Control-Expose-Headers", CORS_EXPOSED_HEADERS);
+  headers.append("Vary", "Origin");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
 
 export interface HttpAppOptions {
   baseUrl: string;
   jwtSecret: string;
   /** The sign-in service whose ES256 tokens are accepted and exchanged; HS256 tokens only when unset. */
   issuer?: IssuerConfig;
+  /** Exact origins, besides the base URL's and localhost's, whose browser clients are trusted. */
+  allowedOrigins?: string[];
   apiBaseUrl: string;
   write: LogWriter;
   onError?: (error: unknown) => void;
@@ -86,20 +105,52 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
     onerror: options.onError,
   });
 
+  const trustedOrigins = new Set([new URL(options.baseUrl).origin, ...(options.allowedOrigins ?? [])]);
+  // Opaque ("null") and unparsable origins are untrusted: the standard asks for 403 on an Origin that is present and invalid.
+  const isTrusted = (origin: string) => URL.canParse(origin) && (trustedOrigins.has(origin) || (new URL(origin).origin === origin && isLocalOrigin(origin)));
+
+  async function route(request: Request, pathname: string): Promise<Response> {
+    const authenticate = gates.get(pathname);
+    if (authenticate) {
+      const wrongHost = hostHeaderValidationResponse(request, allowedHosts);
+      if (wrongHost) return wrongHost;
+      if (!request.headers.get("authorization"))
+        return Response.json(
+          { error: "unauthorized", error_description: "Authorization header is required" },
+          { status: 401, headers: { "WWW-Authenticate": `Bearer scope="${SCOPE}", resource_metadata="${options.baseUrl}${RESOURCE_METADATA_PATH}${pathname}"` } },
+        );
+      const auth = await authenticate(request);
+      if (auth instanceof Response) return auth;
+      return mcp.fetch(request, { authInfo: auth });
+    }
+    if (pathname === HEALTH_PATH) return getOnly(request, () => Response.json({ status: "ok", version: VERSION }));
+    if (metadataPaths.includes(pathname)) return getOnly(request, () => Response.json(resourceMetadata));
+    return Response.json({ error: "not_found" }, { status: 404 });
+  }
+
   return {
     async fetch(request) {
       const { pathname } = new URL(request.url);
-      const authenticate = gates.get(pathname);
-      if (authenticate) {
-        const wrongHost = hostHeaderValidationResponse(request, allowedHosts);
-        if (wrongHost) return wrongHost;
-        const auth = await authenticate(request);
-        if (auth instanceof Response) return auth;
-        return mcp.fetch(request, { authInfo: auth });
+      const origin = request.headers.get("origin");
+      const isBrowserPath = gates.has(pathname) || metadataPaths.includes(pathname);
+      if (!isBrowserPath || origin === null) return route(request, pathname);
+
+      if (!isTrusted(origin)) {
+        options.write(JSON.stringify({ event: "origin_refused", origin: origin.slice(0, 200) }));
+        return Response.json({ jsonrpc: "2.0", error: { code: -32000, message: "Forbidden: the Origin header is not allowed" }, id: null }, { status: 403 });
       }
-      if (pathname === HEALTH_PATH) return getOnly(request, () => Response.json({ status: "ok", version: VERSION }));
-      if (metadataPaths.includes(pathname)) return getOnly(request, () => Response.json(resourceMetadata));
-      return Response.json({ error: "not_found" }, { status: 404 });
+      if (request.method === "OPTIONS")
+        return new Response(null, {
+          status: 204,
+          headers: {
+            "Access-Control-Allow-Origin": origin,
+            "Access-Control-Allow-Methods": CORS_METHODS,
+            "Access-Control-Allow-Headers": CORS_REQUEST_HEADERS,
+            "Access-Control-Max-Age": PREFLIGHT_MAX_AGE_SECONDS,
+            Vary: "Origin",
+          },
+        });
+      return withCors(await route(request, pathname), origin);
     },
     close: () => mcp.close(),
   };
