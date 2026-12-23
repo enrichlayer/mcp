@@ -22,38 +22,38 @@ This is a separate server from the v2 one ([`@enrichlayer/mcp-server`](https://w
 
 ### Hosted server
 
-Add `https://mcp.enrichlayer.com/mcp` to your client as a remote MCP server named `enrichlayer-v3`. Your client sends you to the Enrich Layer sign-in page at `auth.enrichlayer.com`: sign in, choose the account to use and confirm the access. No API key is needed, and calls spend the chosen account's credits. The older address `https://mcp.enrichlayer.com/v3/mcp` serves the same tools.
+Add `https://mcp.enrichlayer.com/mcp` to your client as a remote MCP server named `enrichlayer`. Your client sends you to the Enrich Layer sign-in page at `auth.enrichlayer.com`: sign in, choose the account to use and confirm the access. No API key is needed, and calls spend the chosen account's credits. The older address `https://mcp.enrichlayer.com/v3/mcp` serves the same tools.
 
-- **Claude Code:** `claude mcp add --scope user --transport http enrichlayer-v3 https://mcp.enrichlayer.com/mcp`, then sign in with `/mcp` in Claude Code or `claude mcp login enrichlayer-v3` in your shell.
-- **Codex:** `codex mcp add enrichlayer-v3 --url https://mcp.enrichlayer.com/mcp`, then sign in with `codex mcp login enrichlayer-v3`. Codex stops a tool call after 60 seconds by default: add `tool_timeout_sec = 310` under `[mcp_servers.enrichlayer-v3]` in `~/.codex/config.toml`.
-- **Cursor:** add `"enrichlayer-v3": { "url": "https://mcp.enrichlayer.com/mcp" }` to `mcpServers` in `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project).
-- **Claude Desktop:** **Customize** → **Connectors** → **+ Add** → **Add custom connector**, then enter `enrichlayer-v3` as the name and the address above. On Team and Enterprise plans an owner adds the connector for the organization.
-- **VS Code:** `code --add-mcp '{"name":"enrichlayer-v3","type":"http","url":"https://mcp.enrichlayer.com/mcp"}'`.
-- **Antigravity:** add `"enrichlayer-v3": { "serverUrl": "https://mcp.enrichlayer.com/mcp", "timeoutSeconds": 310 }` to `mcpServers` in `~/.gemini/config/mcp_config.json` (`.agents/mcp_config.json` for one workspace). In the Antigravity app, sign in with **Authenticate** next to the server under **Customizations** → **Installed**.
-- **Windsurf:** add `"enrichlayer-v3": { "serverUrl": "https://mcp.enrichlayer.com/mcp" }` to `mcpServers` in `~/.config/devin/mcp_config.json` on macOS and Linux, `%AppData%/devin/mcp_config.json` on Windows.
+- **Claude Code:** `claude mcp add --scope user --transport http enrichlayer https://mcp.enrichlayer.com/mcp`, then sign in with `/mcp` in Claude Code or `claude mcp login enrichlayer` in your shell.
+- **Codex:** `codex mcp add enrichlayer --url https://mcp.enrichlayer.com/mcp`, then sign in with `codex mcp login enrichlayer`. Codex stops a tool call after 60 seconds by default: add `tool_timeout_sec = 310` under `[mcp_servers.enrichlayer]` in `~/.codex/config.toml`.
+- **Cursor:** add `"enrichlayer": { "url": "https://mcp.enrichlayer.com/mcp" }` to `mcpServers` in `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project).
+- **Claude Desktop:** **Customize** → **Connectors** → **+ Add** → **Add custom connector**, then enter `enrichlayer` as the name and the address above. On Team and Enterprise plans an owner adds the connector for the organization.
+- **VS Code:** `code --add-mcp '{"name":"enrichlayer","type":"http","url":"https://mcp.enrichlayer.com/mcp"}'`.
+- **Antigravity:** add `"enrichlayer": { "serverUrl": "https://mcp.enrichlayer.com/mcp", "timeoutSeconds": 310 }` to `mcpServers` in `~/.gemini/config/mcp_config.json` (`.agents/mcp_config.json` for one workspace). In the Antigravity app, sign in with **Authenticate** next to the server under **Customizations** → **Installed**.
+- **Windsurf:** add `"enrichlayer": { "serverUrl": "https://mcp.enrichlayer.com/mcp" }` to `mcpServers` in `~/.config/devin/mcp_config.json` on macOS and Linux, `%AppData%/devin/mcp_config.json` on Windows.
 
 ### Local server with an API key
 
-Both servers are named `enrichlayer-v3`, so a client keeps one of them under that name: to move from the local server to the hosted one, remove the local entry first.
+Both servers are named `enrichlayer`, so a client keeps one of them under that name: to move from the local server to the hosted one, remove the local entry first.
 
 Most clients keep the key in their config file, so keep that file private. VS Code asks for the key instead and stores it for you.
 
 #### Claude Code
 
 ```bash
-claude mcp add --env ENRICHLAYER_API_KEY=<your API key> --transport stdio enrichlayer-v3 -- npx -y @enrichlayer/mcp-server-v3
+claude mcp add --env ENRICHLAYER_API_KEY=<your API key> --transport stdio enrichlayer -- npx -y @enrichlayer/mcp-server-v3
 ```
 
 #### Codex
 
 ```bash
-codex mcp add enrichlayer-v3 --env ENRICHLAYER_API_KEY=<your API key> -- npx -y @enrichlayer/mcp-server-v3
+codex mcp add enrichlayer --env ENRICHLAYER_API_KEY=<your API key> -- npx -y @enrichlayer/mcp-server-v3
 ```
 
 Codex stops a tool call after 60 seconds by default. Raise the limit in `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.enrichlayer-v3]
+[mcp_servers.enrichlayer]
 command = "npx"
 args = ["-y", "@enrichlayer/mcp-server-v3"]
 env = { ENRICHLAYER_API_KEY = "<your API key>" }
@@ -62,7 +62,7 @@ tool_timeout_sec = 310
 
 #### Cursor
 
-[![Add Enrich Layer v3 to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=enrichlayer-v3&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBlbnJpY2hsYXllci9tY3Atc2VydmVyLXYzIl0sImVudiI6eyJFTlJJQ0hMQVlFUl9BUElfS0VZIjoiPHlvdXIgQVBJIGtleT4ifX0%3D)
+[![Add Enrich Layer v3 to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=enrichlayer&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBlbnJpY2hsYXllci9tY3Atc2VydmVyLXYzIl0sImVudiI6eyJFTlJJQ0hMQVlFUl9BUElfS0VZIjoiPHlvdXIgQVBJIGtleT4ifX0%3D)
 
 The button opens Cursor's install link (`cursor://anysphere.cursor-deeplink/mcp/install?...`). The link carries no key: after the server is added, replace `<your API key>` with your key in Cursor's MCP settings.
 
@@ -71,7 +71,7 @@ To add it by hand, put this block into `~/.cursor/mcp.json` (all projects) or `.
 ```json
 {
   "mcpServers": {
-    "enrichlayer-v3": {
+    "enrichlayer": {
       "command": "npx",
       "args": ["-y", "@enrichlayer/mcp-server-v3"],
       "env": { "ENRICHLAYER_API_KEY": "<your API key>" }
@@ -82,11 +82,11 @@ To add it by hand, put this block into `~/.cursor/mcp.json` (all projects) or `.
 
 #### Claude Desktop
 
-Edit `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows) and add the same `mcpServers` block as for Cursor. Quit and reopen Claude Desktop. Server logs are in `~/Library/Logs/Claude/mcp-server-enrichlayer-v3.log` on macOS.
+Edit `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows) and add the same `mcpServers` block as for Cursor. Quit and reopen Claude Desktop. Server logs are in `~/Library/Logs/Claude/mcp-server-enrichlayer.log` on macOS.
 
 #### VS Code
 
-[Install Enrich Layer v3 in VS Code](https://vscode.dev/redirect/mcp/install?name=enrichlayer-v3&inputs=%5B%7B%22type%22%3A%22promptString%22%2C%22id%22%3A%22enrichlayer-api-key%22%2C%22description%22%3A%22Enrich%20Layer%20API%20key%22%2C%22password%22%3Atrue%7D%5D&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40enrichlayer%2Fmcp-server-v3%22%5D%2C%22env%22%3A%7B%22ENRICHLAYER_API_KEY%22%3A%22%24%7Binput%3Aenrichlayer-api-key%7D%22%7D%7D)
+[Install Enrich Layer v3 in VS Code](https://vscode.dev/redirect/mcp/install?name=enrichlayer&inputs=%5B%7B%22type%22%3A%22promptString%22%2C%22id%22%3A%22enrichlayer-api-key%22%2C%22description%22%3A%22Enrich%20Layer%20API%20key%22%2C%22password%22%3Atrue%7D%5D&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40enrichlayer%2Fmcp-server-v3%22%5D%2C%22env%22%3A%7B%22ENRICHLAYER_API_KEY%22%3A%22%24%7Binput%3Aenrichlayer-api-key%7D%22%7D%7D)
 
 The link opens VS Code's install link (`vscode:mcp/install?...`). VS Code asks for the API key when the server first starts.
 
@@ -98,7 +98,7 @@ To add it by hand, put this into `.vscode/mcp.json` in the workspace, or into th
     { "type": "promptString", "id": "enrichlayer-api-key", "description": "Enrich Layer API key", "password": true }
   ],
   "servers": {
-    "enrichlayer-v3": {
+    "enrichlayer": {
       "type": "stdio",
       "command": "npx",
       "args": ["-y", "@enrichlayer/mcp-server-v3"],
@@ -115,7 +115,7 @@ Open the `…` menu of the agent panel → **MCP Servers** → **Manage MCP Serv
 ```json
 {
   "mcpServers": {
-    "enrichlayer-v3": {
+    "enrichlayer": {
       "command": "npx",
       "args": ["-y", "@enrichlayer/mcp-server-v3"],
       "env": { "ENRICHLAYER_API_KEY": "<your API key>" },
