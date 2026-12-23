@@ -166,7 +166,7 @@ export const toolDefs: ToolDef[] = [
       RESULT,
     ].join(" "),
     checkParams: (params) =>
-      typeof params.email === "string" && params.email.includes("@") ? null : "`email` must be an email address, such as jane@example.com. Nothing was looked up or charged.",
+      typeof params.email === "string" && /^[^\s@]+@[^\s@]+$/.test(params.email) ? null : "`email` must be an email address, such as jane@example.com. Nothing was looked up or charged.",
   },
   {
     name: "get_credit_balance",

@@ -85,13 +85,15 @@ test("fields with no value are left out of data, in the structured result and in
   assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
 });
 
-test("validate_email refuses text with no @ before the API is called", async (t) => {
+test("validate_email refuses text that is not something@something before the API is called", async (t) => {
   const { api, client } = await setup(t, () => ({ body: {} }));
 
-  const result = await client.callTool({ name: "validate_email", arguments: { email: "not-an-email" } });
+  for (const email of ["not-an-email", "@", "jane@", "@example.com", "not an @ email"]) {
+    const result = await client.callTool({ name: "validate_email", arguments: { email } });
 
-  assert.equal(result.isError, true);
-  assert.equal(result.content[0].text, "`email` must be an email address, such as jane@example.com. Nothing was looked up or charged.");
+    assert.equal(result.isError, true, email);
+    assert.equal(result.content[0].text, "`email` must be an email address, such as jane@example.com. Nothing was looked up or charged.");
+  }
   assert.equal(api.requests.length, 0);
 });
 
@@ -121,6 +123,37 @@ test("a company names in `note` a requested section that returned nothing", asyn
   });
 
   assert.equal(result.structuredContent.note, "These requested sections returned nothing: `funding`.");
+});
+
+test("`socialLink` that found only the profile's own URL, which every such answer has, is named in `note` as returning nothing", async (t) => {
+  const socialLinks = { linkedinUrl: "https://www.linkedin.com/in/jane-example", githubUrl: null, facebookUrl: null, twitterUrl: null };
+  const person = { fullName: "Jane Example", slug: { linkedin: "jane-example", github: null }, websiteUrl: null, contactInformation: { socialLinks } };
+  const { client } = await setup(t, (_, n) => ({
+    body: n === 1 ? person : { ...person, contactInformation: { socialLinks: { ...socialLinks, githubUrl: "github.com/jane-example" } } },
+    headers: headers(1, `req-${n}`),
+  }));
+  const args = { profile: "jane-example", socialLink: "include" };
+
+  const none = await client.callTool({ name: "get_person_profile", arguments: args });
+  const found = await client.callTool({ name: "get_person_profile", arguments: args });
+
+  assert.equal(none.structuredContent.note, "These requested sections returned nothing: `socialLink`.");
+  assert.equal(found.structuredContent.note, undefined);
+});
+
+test("`funding` with only the summary counts that `extra` adds is named in `note` as returning nothing, and `extra` is not", async (t) => {
+  const company = { name: "Example Corp", funding: { summary: { roundsCount: 2, investorsCount: 5, lastRoundDate: null }, rounds: [], roundsCountOverTime: [] } };
+  const { client } = await setup(t, (_, n) => ({
+    body: n === 1 ? company : { name: "Example Corp", funding: { summary: { lastRoundDate: "2026-01-01" } } },
+    headers: headers(1, `req-${n}`),
+  }));
+  const args = { url: "https://www.linkedin.com/company/example-corp", funding: "include", extra: "include" };
+
+  const counts = await client.callTool({ name: "get_company_profile", arguments: args });
+  const lastRound = await client.callTool({ name: "get_company_profile", arguments: args });
+
+  assert.equal(counts.structuredContent.note, "These requested sections returned nothing: `funding`.");
+  assert.equal(lastRound.structuredContent.note, "These requested sections returned nothing: `extra`.");
 });
 
 test("the `phoneNumber` parameter says that the numbers have no line type and may be mobile numbers", async (t) => {

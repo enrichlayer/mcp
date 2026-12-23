@@ -95,18 +95,27 @@ export function sectionsLeft(kind: Kind, params: Record<string, unknown>, data: 
 // Of a person's addresses, the type the other parameter asks for: an address of that type alone does not answer this one.
 const OTHER_EMAIL_TYPE: Record<string, string> = { workEmail: "personal", personalEmail: "work" };
 
-// The requested optional sections that have nothing in the answer. `data` has no empty fields.
+// A person's own profile URL comes with every answer that asked for `socialLink`, so it does not show that the section found anything.
+const ALWAYS_FILLED = "contactInformation.socialLinks.linkedinUrl";
+
+// The requested optional sections that have nothing in the answer. `data` has no empty fields, so every value left in it fills the sections
+// that reveal its path: `funding.summary.roundsCount` fills `extra` and not `funding`.
 export function emptySections(kind: Kind, params: Record<string, unknown>, data: unknown): string[] {
-  const sections = SECTIONS[kind] ?? [];
-  const isFilled = ([path, section]: [string, string]) => {
-    const value = path.split(".").reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], data);
-    const other = OTHER_EMAIL_TYPE[section];
-    return other && Array.isArray(value) ? value.some((email) => email?.type !== other) : value !== undefined;
+  const filled = new Set<string>();
+  const walk = (value: unknown, path: string): void => {
+    if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+      for (const [key, child] of Object.entries(value)) walk(child, path ? `${path}.${key}` : key);
+      return;
+    }
+    if (path === ALWAYS_FILLED) return;
+    for (const section of sectionsOf(kind, path)) {
+      const other = OTHER_EMAIL_TYPE[section];
+      if (!other || !Array.isArray(value) || value.some((email) => email?.type !== other)) filled.add(section);
+    }
   };
-  return Object.keys(params).filter((name) => {
-    const fields = sections.filter(([, section]) => section === name);
-    return params[name] === "include" && fields.length > 0 && !fields.some(isFilled);
-  });
+  walk(data, "");
+  const sections = new Set(SECTIONS[kind]?.map(([, section]) => section));
+  return Object.keys(params).filter((name) => params[name] === "include" && sections.has(name) && !filled.has(name));
 }
 
 const isUsable = (value: unknown): value is string => typeof value === "string" && value.trim() !== "" && !LONE_SURROGATE.test(value);
