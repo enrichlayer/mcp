@@ -1,7 +1,7 @@
 import { MAX_INPUT_CHARS, PAGE_BYTES } from "../config.js";
 import { CUT_OFF_ADVICE, SUPPORT_EMAIL } from "../errors.js";
 import { KIND_PATHS, type Kind } from "../fit/cursor.js";
-import { v3Params, type V3Path } from "../generated/v3-params.js";
+import { v3BodyShapes, v3Params, type BodyShape, type V3Path } from "../generated/v3-params.js";
 import { NOT_HERE_ADVICE, V2_POINTER } from "../instructions.js";
 import { V2_TOOLS } from "./v2-tools.js";
 
@@ -50,19 +50,9 @@ const VERDICTS = "`valid`, `invalid`, `catchall`, `malformed` or another value";
 
 const SEARCH_PEOPLE = [
   "Search people by filters and get a page of teasers: `personId`, first name, masked last name, location and current roles with their company.",
-  "A teaser is not a profile: to get the full profile of a person, call get_person_profile with the `personId`.",
-  "`pageSize` 0 returns only `totalCount`, the number of people who match, and uses no free results: use it to count.",
-  "`filters` needs at least one field. Separate fields are ANDed, and a list matches any of its values.",
-  "Text fields (`firstName`, `lastName`, `headline`, `about`, `skills`, `industries`, `interests`, and the `title`, `description` and `name` fields inside `currentRole`, `pastRole` and `education`) take a Boolean expression: words, \"quoted phrases\" (a quoted phrase matches the whole value), parentheses, `OR`, `AND` (implied between words) and `NOT` or `-` right before a word, for example `data engineer -intern`.",
-  "Operators need a space on each side, and a lone operator such as `OR` is refused.",
-  "All fields inside `currentRole`, `pastRole` or `education` must hold for the same position or school. Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`.",
-  "To find who holds a role at a company, set `currentRole` with `title` and `company` (`name`, `domain` or `profileUrl`).",
-  "`location` takes lists of `countryCode` (two letters), `region` and `city`.",
-  "`exclude` leaves people out; `exclude.personId` leaves out teasers already seen.",
-  `The search costs no credits, and every person returned uses one of the plan's free results, so ask for few: the default \`pageSize\` is 10 and the most is ${SEARCH_PAGE_SIZE_MAX}.`,
-  "`freeResults` in the answer shows how many are left. When the free results are used up the call fails and says when they reset.",
-  "When there is a next page, the answer has `nextToken`: send it with the same `filters` and `exclude` to read that page; a changed `filters` or `exclude` ends the search.",
-  "A field with no value, and an empty `results`, are left out of the answer.",
+  "A teaser is not a profile: to get the full profile, call get_person_profile with the `personId`.",
+  "The search costs no credits, but every person returned uses one of the plan's free results (`freeResults` in the answer shows how many are left; when they are used up the call fails and says when they reset).",
+  "The number of search calls an account may make in a short time is low: ask for few results, do not spend calls on guesses, and when a call is refused for rate, wait before the next one.",
   "This search is in beta and may change.",
 ].join(" ");
 
@@ -258,10 +248,37 @@ const RENAMED_PARAMS: Record<string, string> = { fundingData: "funding", exitDat
 export function unknownParams(tool: string, path: V3Path, params: Record<string, unknown>): string | null {
   const unknown = Object.keys(params).filter((name) => !Object.hasOwn(v3Params[path], name));
   if (unknown.length === 0) return null;
-  const list = (names: string[]) => names.map((name) => `\`${name}\``).join(names.length === 2 ? " and " : ", ");
   const renamed = unknown.filter((name) => Object.hasOwn(RENAMED_PARAMS, name));
   const rename = renamed.length > 0 ? `; ${renamed.map((name) => `\`${name}\` is now \`${RENAMED_PARAMS[name]}\``).join(" and ")}` : "";
-  return `${list(unknown)} ${unknown.length === 1 ? "is not a parameter" : "are not parameters"} of ${tool}${rename}. Nothing was looked up or charged.`;
+  return `${names(unknown)} ${unknown.length === 1 ? "is not a parameter" : "are not parameters"} of ${tool}${rename}. Nothing was looked up or charged.`;
+}
+
+const names = (list: string[]) => list.map((name) => `\`${name}\``).join(list.length === 2 ? " and " : ", ");
+
+function unknownFields(value: unknown, shape: BodyShape, path: string, problems: string[]): void {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => unknownFields(item, shape, `${path}[${index}]`, problems));
+    return;
+  }
+  if (typeof value !== "object" || value === null) return;
+  const unknown = Object.keys(value).filter((name) => !Object.hasOwn(shape, name));
+  if (unknown.length > 0)
+    problems.push(`${names(unknown.map((name) => `${path}.${name}`))} ${unknown.length === 1 ? "is not a field" : "are not fields"}. \`${path}\` takes ${names(Object.keys(shape))}.`);
+  for (const [name, child] of Object.entries(shape)) {
+    const inner = (value as Record<string, unknown>)[name];
+    if (child !== null && inner !== undefined) unknownFields(inner, child, `${path}.${name}`, problems);
+  }
+}
+
+/** The body of a POST names its fields in nested objects; one the API does not know is refused here, before a call that counts against the account's limit. */
+export function unknownNestedFields(path: V3Path, params: Record<string, unknown>): string | null {
+  const shapes = v3BodyShapes[path];
+  if (!shapes) return null;
+  const problems: string[] = [];
+  for (const [name, shape] of Object.entries(shapes)) {
+    if (shape !== null && params[name] !== undefined) unknownFields(params[name], shape, name, problems);
+  }
+  return problems.length === 0 ? null : `${problems.join(" ")} Nothing was looked up or charged.`;
 }
 
 export const TOOL_NAMES = [...toolDefs.map((def) => def.name), moreToolDef.name];

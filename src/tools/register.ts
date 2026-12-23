@@ -7,7 +7,7 @@ import { isOutdatedCursor, KIND_PATHS, kindOf, readCursor, sectionsLeft } from "
 import { compact } from "../fit/compact.js";
 import { firstPage, isWithin, nextPage } from "../fit/pages.js";
 import { v3Params } from "../generated/v3-params.js";
-import { answerTooLarge, INVALID_CURSOR, listGone, missingTool, moreToolDef, OUTDATED_CURSOR, pageTooLarge, SEARCH_PAGE_TOO_LARGE, TOOL_NAMES, tooLongInput, toolDefs, type ToolDef, unknownParams } from "./definitions.js";
+import { answerTooLarge, INVALID_CURSOR, listGone, missingTool, moreToolDef, OUTDATED_CURSOR, pageTooLarge, SEARCH_PAGE_TOO_LARGE, TOOL_NAMES, tooLongInput, toolDefs, type ToolDef, unknownNestedFields, unknownParams } from "./definitions.js";
 
 const moreEntry = z.object({
   items: z.number().int().optional(),
@@ -17,12 +17,14 @@ const moreEntry = z.object({
   cursor: z.string(),
 });
 
-function outputSchema(returns: ToolDef["returns"]) {
+const freeResultsSchema = z.object({ limit: z.number().int(), remaining: z.number().int(), resetSeconds: z.number().int() });
+
+function outputSchema(def: ToolDef) {
   return z.object({
-    data: returns === "array" ? z.array(z.looseObject({})) : z.looseObject({}),
+    data: def.returns === "array" ? z.array(z.looseObject({})) : z.looseObject({}),
     creditCost: z.number().nullable(),
     requestId: z.string().nullable(),
-    freeResults: z.object({ limit: z.number().int(), remaining: z.number().int(), resetSeconds: z.number().int() }).optional(),
+    ...(def.isBody && { freeResults: freeResultsSchema.optional() }),
     more: z.record(z.string(), moreEntry).optional(),
     note: z.string().optional(),
   });
@@ -91,11 +93,11 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
         // Unknown keys reach the handler, which refuses them by name before any call; z.object would drop them silently
         // and the lookup would be charged without the data they asked for.
         inputSchema: z.looseObject(v3Params[def.path]),
-        outputSchema: outputSchema(def.returns),
+        outputSchema: outputSchema(def),
         annotations: { title: def.title, ...ANNOTATIONS },
       },
       async (params, ctx) => {
-        const problem = unknownParams(def.name, def.path, params) ?? tooLongInput(params) ?? def.checkParams?.(params);
+        const problem = unknownParams(def.name, def.path, params) ?? unknownNestedFields(def.path, params) ?? tooLongInput(params) ?? def.checkParams?.(params);
         if (problem) return failure(problem);
         return answer(ctx, async () => {
           const result = await callV3({

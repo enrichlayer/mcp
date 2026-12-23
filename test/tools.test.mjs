@@ -44,7 +44,7 @@ test("lists the eight v3 tools and get_more as read-only, with input and output 
       assert.deepEqual(Object.keys(tool.inputSchema.properties), ["cursor"]);
       assert.deepEqual(fields, ["changed", "chars", "creditCost", "from", "items", "list", "more", "nextCursor", "note", "path", "requestId", "restartCursor", "text"]);
     } else {
-      assert.deepEqual(fields, ["creditCost", "data", "freeResults", "more", "note", "requestId"]);
+      assert.deepEqual(fields, tool.name === "search_people" ? ["creditCost", "data", "freeResults", "more", "note", "requestId"] : ["creditCost", "data", "more", "note", "requestId"]);
     }
   }
 });
@@ -393,19 +393,48 @@ test("search_people refuses a pageSize above 25 before the API is called", async
   assert.deepEqual(api.requests, []);
 });
 
-test("search_people sends a filter field the schema does not know, so that the API names its path", async (t) => {
+test("search_people refuses a field that a nested object does not take, before any call, with the path and what the object takes", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: {} }));
+
+  const result = await client.callTool({ name: "search_people", arguments: { filters: { pastRole: { company: { domain: ["acme.com"] } } } } });
+
+  assert.equal(result.isError, true);
+  assert.equal(
+    result.content[0].text,
+    "`filters.pastRole.company.domain` is not a field. `filters.pastRole.company` takes `name` and `profileUrl`. Nothing was looked up or charged.",
+  );
+  assert.deepEqual(api.requests, []);
+});
+
+test("search_people refuses every unknown nested field at once, in exclude and in filters", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: {} }));
+
+  const result = await client.callTool({
+    name: "search_people",
+    arguments: { filters: { currentRole: { titel: "ceo", company: { name: "acme" } } }, exclude: { currentRole: { title: "intern", company: { domain: ["a.com"] } } } },
+  });
+
+  assert.equal(result.isError, true);
+  assert.equal(
+    result.content[0].text,
+    "`filters.currentRole.titel` is not a field. `filters.currentRole` takes `title`, `description`, `startDate`, `company`. `exclude.currentRole.title` is not a field. `exclude.currentRole` takes `company`. Nothing was looked up or charged.",
+  );
+  assert.deepEqual(api.requests, []);
+});
+
+test("search_people sends a request whose nested fields are all known, and passes the 400 of the API on", async (t) => {
   const { api, client } = await setup(t, () => ({
     status: 400,
-    body: { code: 400, name: "Bad Request", description: "filters.currentRole.titel is not a known field" },
+    body: { code: 400, name: "Bad Request", description: "filters.firstName: a lone operator is not allowed" },
     headers: headers(0, "req-s3"),
   }));
 
-  const result = await client.callTool({ name: "search_people", arguments: { filters: { currentRole: { titel: "ceo" } } } });
+  const result = await client.callTool({ name: "search_people", arguments: { filters: { firstName: "OR" }, exclude: { location: { countryCode: ["GB"] } } } });
 
   assert.equal(api.requests.length, 1);
   assert.equal(
     result.content[0].text,
-    "The request was rejected as invalid: filters.currentRole.titel is not a known field. Fix the parameters and call again. (credits charged: 0, request id: req-s3)",
+    "The request was rejected as invalid: filters.firstName: a lone operator is not allowed. Fix the parameters and call again. (credits charged: 0, request id: req-s3)",
   );
 });
 
@@ -467,7 +496,7 @@ test("get_person_profile refuses a personId together with another identifier", a
   assert.deepEqual(api.requests, []);
 });
 
-test("schema and description of search_people stay within 7,500 bytes, and the tool list within its size now", async (t) => {
+test("schema and description of search_people stay within 7,500 bytes, and the tool list within 34,000", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
@@ -475,6 +504,33 @@ test("schema and description of search_people stay within 7,500 bytes, and the t
   const search = tools.find((tool) => tool.name === "search_people");
   const bytes = (value) => Buffer.byteLength(typeof value === "string" ? value : JSON.stringify(value));
   assert.ok(bytes(search.inputSchema) + bytes(search.description) <= 7_500, `${bytes(search.inputSchema)} + ${bytes(search.description)} bytes`);
+  assert.ok(bytes(tools) <= 34_000, `${bytes(tools)} bytes`);
+});
+
+test("the four top-level fields of search_people have a description, and no other field of its schema has", async (t) => {
+  const { client } = await setup(t, () => ({ body: {} }));
+
+  const { tools } = await client.listTools();
+
+  const { properties } = tools.find((tool) => tool.name === "search_people").inputSchema;
+  const described = [];
+  const walk = (schema, path) => {
+    if (schema.description) described.push(path);
+    for (const [name, child] of Object.entries(schema.properties ?? {})) walk(child, `${path}.${name}`);
+    if (schema.items) walk(schema.items, `${path}[]`);
+  };
+  for (const [name, schema] of Object.entries(properties)) walk(schema, name);
+  assert.deepEqual(described, ["filters", "exclude", "pageSize", "nextToken"]);
+});
+
+test("the description of search_people does not say what a count costs in free results or how often a search may be called", async (t) => {
+  const { client } = await setup(t, () => ({ body: {} }));
+
+  const { tools } = await client.listTools();
+
+  const { description, inputSchema } = tools.find((tool) => tool.name === "search_people");
+  const text = [description, ...Object.values(inputSchema.properties).map((schema) => schema.description)].join(" ");
+  assert.doesNotMatch(text, /uses no free|uses none|per minute|a minute|\d+ (calls|requests)/i);
 });
 
 test("every field name in the description of search_people is a field of the request body in the spec", async (t) => {
@@ -492,7 +548,8 @@ test("every field name in the description of search_people is a field of the req
 
   const { tools } = await client.listTools();
 
-  const description = tools.find((tool) => tool.name === "search_people").description;
+  const search = tools.find((tool) => tool.name === "search_people");
+  const description = [search.description, ...Object.values(search.inputSchema.properties).map((schema) => schema.description)].join(" ");
   const words = [...description.matchAll(/`([a-z][A-Za-z.]*)`/g)].flatMap((match) => match[1].split("."));
   const fromTheAnswer = ["totalCount", "results", "freeResults"];
   assert.deepEqual([...new Set(words)].filter((name) => !names.has(name) && !fromTheAnswer.includes(name)), []);

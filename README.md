@@ -16,7 +16,7 @@ This is a separate server from the v2 one ([`@enrichlayer/mcp-server`](https://w
 - **Whose credits:** the server works under the Enrich Layer account you sign in with or, for the local server, the account whose key is set in `ENRICHLAYER_API_KEY`. Every successful call is charged to that account; the result shows the credits charged in `creditCost`. Calls that end in an error are not charged.
 - **Get a key (local server only):** log in at [enrichlayer.com/dashboard](https://enrichlayer.com/dashboard), open the API Key tab and copy the key.
 - **A separate account for an agent:** a person creates an Enrich Layer account on the website and tops it up, then signs in with it in the agent's client or, for the local server, puts its API key into the agent's MCP config. The person owns the account and its credits.
-- **Rate limit:** the limit is counted per account. New accounts have a very small limit until their first payment.
+- **Rate limit:** the limit is counted per account and can be low. When it is reached the call fails and, if the API says how long to wait, the error says it. A call that is refused for rate is not repeated unless the wait is 30 seconds or less.
 
 ## Install
 
@@ -137,7 +137,7 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 | `get_company_profile` | `GET /v3/company` | One company by its LinkedIn company or showcase page `url`. Optional sections: `funding`, `exits`, `acquisitions`, `extra`, `activities`. |
 | `get_company_posts` | `GET /v3/company/posts` | One page of the archive of posts of a company page (`url`), newest first: `page` counts from 1, `pageSize` is 1 to 100. Every page is free. Ask for `pageSize` 50 or less, so that the page fits in one answer; `get_company_profile` with `activities` returns the first 10 posts. |
 | `search_companies` | `GET /v3/company/search` | Companies matching a name (`q`), up to 10. |
-| `search_people` | `POST /v3/person/search` | People by filters (`filters`, `exclude`, `pageSize` up to 25, `nextToken`): teasers with `personId`, first name, masked last name, location and current roles. Costs no credits; each person returned uses one of the plan's free results, and `pageSize: 0` only counts. Beta. |
+| `search_people` | `POST /v3/person/search` | People by filters (`filters`, `exclude`, `pageSize` up to 25, `nextToken`): teasers with `personId`, first name, masked last name, location and current roles. Costs no credits; each person returned uses one of the plan's free results, and `pageSize: 0` returns only `totalCount`. A field that a filter does not take is refused before the call. Beta. |
 | `search_company_logos` | `GET /v3/company/logo` | Companies matching a name or domain (`q`), with logo URLs. |
 | `find_work_emails` | `GET /v3/email/prospect` | Work email candidates for `full_name`, or `first_name` and/or `last_name`, at a company `domain`. |
 | `validate_email` | `GET /v3/email/validate` | Whether one email address is deliverable. |
@@ -157,7 +157,7 @@ Ask only for the sections you need: each one adds data, and most add to the cost
 
 `search_people` finds people by filters and returns teasers, not profiles: `personId`, first name, a masked last name such as `E***e`, location and current roles with their company. To read the full profile of a person, pass the `personId` to `get_person_profile`. That call is charged as a profile lookup; the search itself costs no credits.
 
-Every person a search returns uses one of the free results of your plan, so ask for few: the default `pageSize` is 10 and the most is 25. `pageSize: 0` returns only `totalCount` and uses none, which is the way to count. The result shows the allowance in `freeResults` (`limit`, `remaining` and `resetSeconds`). When the free results are used up, the call fails and says when they reset; the server does not retry it.
+Every person a search returns uses one of the free results of your plan, so ask for few: the default `pageSize` is 10 and the most is 25. `pageSize: 0` returns only `totalCount`, the number of people who match. The result shows the allowance in `freeResults` (`limit`, `remaining` and `resetSeconds`). When the free results are used up, the call fails and says when they reset; the server does not retry it.
 
 When there is a next page, the answer has `nextToken`. Send it with the same `filters` and `exclude` to read that page; `pageSize` may change between pages. A changed `filters` or `exclude` ends the search (410), and the next call starts again without `nextToken`. A search answer is not split for `get_more`: when a page does not fit in 24,000 bytes, ask for a smaller `pageSize`.
 
@@ -224,7 +224,7 @@ Pass the `cursor` to `get_more` to read the list one page at a time. Every page 
 
 A cursor repeats what identifies the profile, so a URL, username, email address, name, `q` or `domain` longer than 512 characters is refused before the call; pass a page URL without its tracking parameters.
 
-Errors come back as tool errors with a readable message, `creditCost`, `requestId` and the next step to take: invalid parameters (400), an invalid or missing key (401), not enough credits or no access (403), not found (404), no copy fresh enough (409, with the age of the newest cached copy), a search that ended (410), rate limit (429), used-up free search results (429, with the time until they reset) and service errors (5xx). The server retries a 429 whose wait is 30 seconds or less, and a 5xx that was not charged, twice before it reports them; it does not retry used-up free results or a charged 5xx. A call to a tool this server does not have also comes back as a tool error.
+Errors come back as tool errors with a readable message, `creditCost`, `requestId` and the next step to take: invalid parameters (400), an invalid or missing key (401), not enough credits or no access (403), not found (404), no copy fresh enough (409, with the age of the newest cached copy), a search that ended (410), rate limit (429), used-up free search results (429, with the time until they reset) and service errors (5xx). The server retries a 429 only when the API says how long to wait and the wait is 30 seconds or less, and a 5xx that was not charged, twice before it reports them; it does not retry a 429 without a wait, used-up free results or a charged 5xx. A call to a tool this server does not have also comes back as a tool error.
 
 ## Freshness and long calls
 

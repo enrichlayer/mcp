@@ -67,11 +67,35 @@ test("used-up free results say when they reset, in days, and that profiles are s
   );
 });
 
-test("a 429 with a short Retry-After is still the per-minute limit", () => {
-  const error = new V3ApiError("/v3/person", 429, { description: "Rate limit exceeded" }, 0, "req-m", 5);
+test("a 429 without Retry-After says nothing was retried and names no window", () => {
+  const error = new V3ApiError("/v3/person/search", 429, { description: "Rate limit exceeded. See https://enrichlayer.com/docs/guides/rate-limits" }, 0, "req-m");
 
   assert.equal(
     describeFailure(error),
-    "Rate limit reached for this account: Rate limit exceeded. The limit is counted per account, and new accounts have a very small limit until their first payment; wait a minute and call again. (credits charged: 0, request id: req-m)",
+    "Rate limit reached: Rate limit exceeded. See https://enrichlayer.com/docs/guides/rate-limits. The limit is counted per account and can be low. Nothing was retried. Wait before the next call and do not repeat this one straight away. (credits charged: 0, request id: req-m)",
   );
+});
+
+test("a 429 with a Retry-After of five minutes is the per-account limit, not used-up free results, and names the wait", () => {
+  const error = new V3ApiError("/v3/person/search", 429, { description: "Rate limit exceeded" }, 0, "req-w", 287);
+
+  assert.equal(
+    describeFailure(error),
+    "Rate limit reached: Rate limit exceeded. The limit is counted per account and can be low. Wait 287 s before the next call; a call made sooner is refused too. (credits charged: 0, request id: req-w)",
+  );
+});
+
+test("used-up free results are told by the free-results headers, whatever the text says", () => {
+  const error = new V3ApiError("/v3/person/search", 429, { description: "Too many requests" }, 0, "req-h", 3_600, { limit: 1000, remaining: 0, resetSeconds: 3_600 });
+
+  assert.equal(
+    describeFailure(error),
+    "The plan's free search results are used up. They reset in 3600 s. Tell the user, and do not search again before then. get_person_profile with a personId you already have still works and is charged as a profile lookup. (credits charged: 0, request id: req-h)",
+  );
+});
+
+test("a 429 whose free-results headers show results left is the per-account limit even if the text mentions free results", () => {
+  const error = new V3ApiError("/v3/person/search", 429, { description: "Free search results used up" }, 0, "req-l", 10, { limit: 1000, remaining: 5, resetSeconds: 3_600 });
+
+  assert.match(describeFailure(error), /^Rate limit reached: /);
 });

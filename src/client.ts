@@ -59,6 +59,7 @@ export class V3ApiError extends Error {
     readonly creditCost: number | null,
     readonly requestId: string | null,
     readonly retryAfterSeconds: number | null = null,
+    readonly freeResults?: FreeResults,
   ) {
     super(`Enrich Layer API error ${status}: ${body.description ?? body.name ?? "no details"}`);
     this.name = "V3ApiError";
@@ -116,9 +117,13 @@ function freeResultsOf(response: Response): FreeResults | undefined {
   return limit === null || remaining === null || resetSeconds === null ? undefined : { limit, remaining, resetSeconds };
 }
 
-// A wait longer than this is not a pause between two tries but a used-up allowance; the caller is told and nothing is repeated.
+// A 429 is repeated only when the API says how long to wait and the wait is short. Without a wait, or with a longer one, the limit is not a
+// pause between two tries but a used-up allowance, and repeating the call only spends more of it; the caller is told and nothing is repeated.
 function isWorthRetrying(response: Response, creditCost: number | null): boolean {
-  if (response.status === 429) return (retryAfterSeconds(response) ?? 0) * 1000 <= MAX_RETRY_AFTER_MS;
+  if (response.status === 429) {
+    const wait = retryAfterSeconds(response);
+    return wait !== null && wait * 1000 <= MAX_RETRY_AFTER_MS;
+  }
   return response.status >= 500 && creditCost === 0;
 }
 
@@ -205,7 +210,7 @@ export function createV3Client(options: ClientOptions): CallV3 {
           throw new V3InterruptedError(response.status, creditCost, requestId);
         }
         if (response.status === 401) options.credentials.rejected?.(authorization);
-        if (!response.ok) throw new V3ApiError(path, response.status, errorBody(text), creditCost, requestId, retryAfterSeconds(response));
+        if (!response.ok) throw new V3ApiError(path, response.status, errorBody(text), creditCost, requestId, retryAfterSeconds(response), freeResultsOf(response));
         try {
           const freeResults = freeResultsOf(response);
           return { data: JSON.parse(text), creditCost, requestId, ...(freeResults && { freeResults }) };
