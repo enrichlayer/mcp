@@ -57,8 +57,6 @@ const SEARCH_PEOPLE = [
   "This search is in beta and may change.",
 ].join(" ");
 
-const DATA_SOURCES = "Data sources and legal basis: https://enrichlayer.com/privacy-policy. Opt-out: https://enrichlayer.com/trust-center.";
-
 export const toolDefs: ToolDef[] = [
   {
     name: "get_person_profile",
@@ -67,8 +65,6 @@ export const toolDefs: ToolDef[] = [
     returns: "object",
     description: [
       "Look up one person by exactly one identifier: `profile` (LinkedIn profile URL or username), `personId` (from search_people), `email`, `twitter`, `facebook` or `github`.",
-      "Phone numbers, personal emails and recent posts are left out unless requested.",
-      DATA_SOURCES,
       "Optional sections add data to the answer and to the cost of the call: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`.",
       SECTIONS,
       "`personalEmail` and `workEmail` return only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: \"include\"`: if no entry in `contactInformation.emails` has `type: \"work\"`, no work email was found here, and find_work_emails with the person's name and company domain may still find candidates.",
@@ -148,7 +144,6 @@ export const toolDefs: ToolDef[] = [
     description: [
       "Find work email candidates for a person at a company: pass `full_name`, or `first_name` and/or `last_name`, together with the company `domain`.",
       `Each candidate has a validation verdict in \`validity\` — ${VERDICTS}; only \`valid\` is confirmed deliverable. \`limit\` caps the number of candidates (1–10).`,
-      DATA_SOURCES,
       RESULT,
     ].join(" "),
     checkParams: (params) =>
