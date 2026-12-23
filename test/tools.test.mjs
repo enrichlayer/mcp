@@ -554,3 +554,21 @@ test("every field name in the description of search_people is a field of the req
   const fromTheAnswer = ["totalCount", "results", "freeResults"];
   assert.deepEqual([...new Set(words)].filter((name) => !names.has(name) && !fromTheAnswer.includes(name)), []);
 });
+
+test("the description of search_people says where a personal or work email comes from", async (t) => {
+  const { client } = await setup(t, () => ({ body: {} }));
+
+  const { tools } = await client.listTools();
+
+  const { description } = tools.find((tool) => tool.name === "search_people");
+  assert.ok(description.includes('get_person_profile with the `personId` and `personalEmail` or `workEmail` set to "include"; that call is charged.'));
+});
+
+test("the filters of search_people say to find who holds a role at a company by name, and that domain finds fewer people", async (t) => {
+  const { client } = await setup(t, () => ({ body: {} }));
+
+  const { tools } = await client.listTools();
+
+  const { filters } = tools.find((tool) => tool.name === "search_people").inputSchema.properties;
+  assert.ok(filters.description.includes("set `currentRole` with `title` and `company.name`: `company.domain` finds fewer people, sometimes none."));
+});
