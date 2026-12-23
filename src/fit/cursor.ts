@@ -92,6 +92,23 @@ export function sectionsLeft(kind: Kind, params: Record<string, unknown>, data: 
   return Object.keys(params).filter((name) => left.has(name) && params[name] === "include");
 }
 
+// Of a person's addresses, the type the other parameter asks for: an address of that type alone does not answer this one.
+const OTHER_EMAIL_TYPE: Record<string, string> = { workEmail: "personal", personalEmail: "work" };
+
+// The requested optional sections that have nothing in the answer. `data` has no empty fields.
+export function emptySections(kind: Kind, params: Record<string, unknown>, data: unknown): string[] {
+  const sections = SECTIONS[kind] ?? [];
+  const isFilled = ([path, section]: [string, string]) => {
+    const value = path.split(".").reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], data);
+    const other = OTHER_EMAIL_TYPE[section];
+    return other && Array.isArray(value) ? value.some((email) => email?.type !== other) : value !== undefined;
+  };
+  return Object.keys(params).filter((name) => {
+    const fields = sections.filter(([, section]) => section === name);
+    return params[name] === "include" && fields.length > 0 && !fields.some(isFilled);
+  });
+}
+
 const isUsable = (value: unknown): value is string => typeof value === "string" && value.trim() !== "" && !LONE_SURROGATE.test(value);
 
 function returnedIdentifiers(kind: "p" | "c", data: unknown): CursorArgs[] {

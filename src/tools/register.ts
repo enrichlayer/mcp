@@ -6,7 +6,7 @@ import { describeFailure, type MessageOptions } from "../errors.js";
 import { isOutdatedCursor, KIND_PATHS, kindOf, readCursor, sectionsLeft } from "../fit/cursor.js";
 import { compact } from "../fit/compact.js";
 import { firstPage, isWithin, nextPage } from "../fit/pages.js";
-import { v3Params } from "../generated/v3-params.js";
+import { v3Defaults, v3Params } from "../generated/v3-params.js";
 import { answerTooLarge, INVALID_CURSOR, listGone, missingTool, moreToolDef, OUTDATED_CURSOR, pageTooLarge, SEARCH_PAGE_TOO_LARGE, TOOL_NAMES, tooLongInput, toolDefs, type ToolDef, unknownNestedFields, unknownParams } from "./definitions.js";
 
 const moreEntry = z.object({
@@ -99,10 +99,11 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
       async (params, ctx) => {
         const problem = unknownParams(def.name, def.path, params) ?? unknownNestedFields(def.path, params) ?? tooLongInput(params) ?? def.checkParams?.(params);
         if (problem) return failure(problem);
+        const args = { ...v3Defaults[def.path], ...params };
         return answer(ctx, async () => {
           const result = await callV3({
             path: def.path,
-            params: def.isBody ? {} : (params as V3Params),
+            params: def.isBody ? {} : (args as V3Params),
             ...(def.isBody && { body: params }),
             signal: ctx.mcpReq.signal,
             clientName: server.server.getClientVersion()?.name,
@@ -113,8 +114,8 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
             return isWithin(page, PAGE_BYTES) ? success(page) : failure(SEARCH_PAGE_TOO_LARGE);
           }
           const kind = kindOf(def.path);
-          const page = firstPage(result, { kind, args: params, budget: PAGE_BYTES });
-          return isWithin(page, PAGE_BYTES) ? success(page) : failure(answerTooLarge(def.name, sectionsLeft(kind, params, page.data), result));
+          const page = firstPage(result, { kind, args, budget: PAGE_BYTES });
+          return isWithin(page, PAGE_BYTES) ? success(page) : failure(answerTooLarge(def.name, sectionsLeft(kind, args, page.data), result));
         });
       },
     );
