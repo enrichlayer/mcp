@@ -6,6 +6,6 @@ export const V2_POINTER = "";
 
 export const INSTRUCTIONS = [
   "This is the Enrich Layer v3 server. It looks up one person or company, searches people, reads company posts, searches companies by name, and finds and validates work emails.",
-  `It has no jobs, school profiles, company search by location, size or industry, phone lookup or credit balance. If the user needs one of these, ${NOT_HERE_ADVICE}${V2_POINTER}`,
+  `It has no jobs, school profiles, company search by location, size or industry, or phone lookup. If the user needs one of these, ${NOT_HERE_ADVICE}${V2_POINTER}`,
   "When asked about a specific company or person, answer from a lookup here, not from general knowledge. People search costs no credits. Pass a teaser's `personId` to get_person_profile only for people the user wants. Add an optional section only when asked for it. Set a small `maxAgeSeconds` only when asked for fresh data. Before more than five paid calls, say how many it takes. Do not repeat a lookup with guessed inputs.",
 ].join("\n\n");

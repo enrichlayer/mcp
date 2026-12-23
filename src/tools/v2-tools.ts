@@ -24,5 +24,5 @@ export const V2_TOOLS: Record<string, string[]> = {
   enrich_job_count: [],
   enrich_company_search: ["search_companies"],
   enrich_person_search: ["search_people"],
-  enrich_credit_balance: [],
+  enrich_credit_balance: ["get_credit_balance"],
 };

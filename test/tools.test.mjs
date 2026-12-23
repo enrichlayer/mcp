@@ -13,6 +13,7 @@ const TOOL_NAMES = [
   "search_company_logos",
   "find_work_emails",
   "validate_email",
+  "get_credit_balance",
 ];
 const PERSON = {
   fullName: "Jane Example",
@@ -29,7 +30,7 @@ async function setup(t, respond) {
   return { api, client: mcp.client };
 }
 
-test("lists the eight v3 tools and get_more as read-only, with input and output schemas", async (t) => {
+test("lists the nine v3 tools and get_more as read-only, with input and output schemas", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
@@ -128,6 +129,37 @@ test("search_companies returns the list of matches in data", async (t) => {
 
   assert.deepEqual(result.structuredContent.data, matches);
   assert.equal(api.requests[0].path, "/v3/company/search");
+});
+
+test("get_credit_balance asks /v3/credit-balance with no parameters and returns the balance and the cost of 0", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: { creditBalance: 1200 }, headers: headers(0, "req-30") }));
+
+  const result = await client.callTool({ name: "get_credit_balance", arguments: {} });
+
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(result.structuredContent, { data: { creditBalance: 1200 }, creditCost: 0, requestId: "req-30" });
+  assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+  assert.deepEqual([api.requests[0].method, api.requests[0].path, api.requests[0].query], ["GET", "/v3/credit-balance", {}]);
+});
+
+test("get_credit_balance returns a balance of 0", async (t) => {
+  const { client } = await setup(t, () => ({ body: { creditBalance: 0 }, headers: headers(0, "req-31") }));
+
+  const result = await client.callTool({ name: "get_credit_balance", arguments: {} });
+
+  assert.deepEqual(result.structuredContent.data, { creditBalance: 0 });
+});
+
+test("get_credit_balance says that it is free and that the balance can lag, and takes no parameters", async (t) => {
+  const { client } = await setup(t, () => ({ body: {} }));
+
+  const { tools } = await client.listTools();
+
+  const tool = tools.find((candidate) => candidate.name === "get_credit_balance");
+  assert.ok(tool.description.includes("The call is free"));
+  assert.ok(tool.description.includes("can lag behind the latest calls by a few seconds to a few minutes"));
+  assert.equal(tool.description.includes("is charged"), false);
+  assert.deepEqual(tool.inputSchema.properties, {});
 });
 
 test("get_company_posts asks /v3/company/posts for the page that was asked for and returns it", async (t) => {
@@ -506,7 +538,7 @@ test("get_person_profile refuses a personId together with another identifier", a
   assert.deepEqual(api.requests, []);
 });
 
-test("schema and description of search_people stay within 7,500 bytes, and the tool list within 34,000", async (t) => {
+test("schema and description of search_people stay within 7,500 bytes, and the tool list within 36,000", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
@@ -514,7 +546,7 @@ test("schema and description of search_people stay within 7,500 bytes, and the t
   const search = tools.find((tool) => tool.name === "search_people");
   const bytes = (value) => Buffer.byteLength(typeof value === "string" ? value : JSON.stringify(value));
   assert.ok(bytes(search.inputSchema) + bytes(search.description) <= 7_500, `${bytes(search.inputSchema)} + ${bytes(search.description)} bytes`);
-  assert.ok(bytes(tools) <= 34_000, `${bytes(tools)} bytes`);
+  assert.ok(bytes(tools) <= 36_000, `${bytes(tools)} bytes`);
 });
 
 test("the four top-level fields of search_people have a description, and no other field of its schema has", async (t) => {
