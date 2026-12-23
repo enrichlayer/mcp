@@ -8,12 +8,18 @@
     "source": "github"
   },
   "websiteUrl": "https://enrichlayer.com",
-  "version": "0.7.1",
+  "version": "0.7.2",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.enrichlayer.com/mcp"
+    }
+  ],
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@enrichlayer/mcp-server-v3",
-      "version": "0.7.1",
+      "version": "0.7.2",
       "transport": {
         "type": "stdio"
       },

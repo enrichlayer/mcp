@@ -15,6 +15,10 @@ test("server.json for the MCP registry matches package.json", () => {
   assert.equal(server.repository.url, pkg.repository.url.replace(/\.git$/, ""));
 });
 
+test("server.json names the hosted server", () => {
+  assert.deepEqual(server.remotes, [{ type: "streamable-http", url: "https://mcp.enrichlayer.com/mcp" }]);
+});
+
 test("server.json stays within the registry schema limits", () => {
   assert.match(server.name, /^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/);
   assert.ok(server.description.length <= 100, `description is ${server.description.length} characters`);
