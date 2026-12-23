@@ -267,6 +267,7 @@ The server behind `https://mcp.enrichlayer.com/v3/mcp` is the `enrichlayer-mcp-v
 | `AUTH_JWT_SECRET` | yes | — (the secret the sign-in service signs access tokens with) |
 | `PORT` | no | `3000` |
 | `ENRICHLAYER_API_BASE_URL` | no | `https://api.enrichlayer.com` |
+| `MCP_ALLOWED_ORIGINS` | no | comma-separated exact origins (scheme, host, optional port; no path, no trailing slash) whose browser clients may call the MCP and discovery paths, in addition to `MCP_BASE_URL`, `localhost` and `127.0.0.1` on any port; an entry that is not an exact origin stops the start-up |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | no | errors are not reported |
 | `AUTH_ISSUER` | no | — (the sign-in service whose ES256 tokens are accepted, e.g. `https://auth.enrichlayer.com`) |
 | `AUTH_MCP_AUDIENCE` | no | — (the `aud` its access tokens carry for this server) |
@@ -274,6 +275,8 @@ The server behind `https://mcp.enrichlayer.com/v3/mcp` is the `enrichlayer-mcp-v
 | `AUTH_MCP_CLIENT_ID`, `AUTH_MCP_CLIENT_SECRET` | no | — (this server's client registration, used for the token exchange) |
 
 ### ES256 access tokens
+
+A request with an `Origin` header from any other origin gets `403`, and the origin is logged as `{"event":"origin_refused","origin":...}`. A request without `Origin`, as from a server-to-server MCP client, is not affected. A preflight (`OPTIONS`) from a trusted origin is answered `204` without a token, and answers to a trusted origin carry the CORS headers, with `WWW-Authenticate` exposed. A request with no `Authorization` header gets `401` with a challenge that has no error code, as RFC 6750 recommends.
 
 Set all five `AUTH_*` settings above, or none of them. With none, the server accepts only the HS256 tokens signed with `AUTH_JWT_SECRET`, and the resource metadata names `MCP_BASE_URL` as the authorization server. With a partial set the server refuses to start, and so it does when `AUTH_ISSUER` ends in a slash: it must equal the `iss` of the tokens exactly.
 

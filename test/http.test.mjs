@@ -103,7 +103,6 @@ test("a missing, forged, expired or foreign token gets 401 with the metadata lin
   const { api, url } = await setup(t, () => ({ body: {} }));
   const past = Math.floor(Date.now() / 1000) - 60;
   const cases = [
-    [undefined, "Missing Authorization header"],
     ["not-a-jwt", "The access token is invalid or has expired"],
     [await signToken({}, { secret: "another-secret-of-the-same-length!!" }), "The access token is invalid or has expired"],
     [await signToken({}, { expiresAt: past }), "The access token is invalid or has expired"],
@@ -196,7 +195,6 @@ test("a refusal on /mcp names the metadata document of /mcp and never reaches th
   const { api, url } = await setup(t, () => ({ body: {} }));
   const metadataUrl = `${BASE_URL}/.well-known/oauth-protected-resource/mcp`;
   const cases = [
-    [undefined, 401, "invalid_token", "Missing Authorization header"],
     ["not-a-jwt", 401, "invalid_token", "The access token is invalid or has expired"],
     [await signToken({ api_key: undefined }), 401, "invalid_token", "The access token does not carry a usable API key"],
     [await signToken({ scope: "read" }), 403, "insufficient_scope", "Insufficient scope"],
@@ -361,6 +359,7 @@ test("the HTTP server needs MCP_BASE_URL and AUTH_JWT_SECRET", () => {
     port: 3002,
     baseUrl: BASE_URL,
     jwtSecret: SECRET,
+    allowedOrigins: [],
     sentryDsn: undefined,
     sentryEnvironment: undefined,
   });
@@ -396,4 +395,142 @@ test("a tools/call request without a tool name is still refused as an invalid re
   const response = await post(url, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { arguments: {} } }, { token: await signToken() });
 
   assert.equal(lastData(await response.text()).error.code, -32602);
+});
+
+const MCP_PATHS = ["/v3/mcp", "/mcp"];
+const NO_TOKEN_CHALLENGE = (path) => `Bearer scope="api", resource_metadata="${BASE_URL}/.well-known/oauth-protected-resource${path}"`;
+const PREFLIGHT = (origin, path = "/v3/mcp", url) =>
+  fetch(`${url}${path}`, {
+    method: "OPTIONS",
+    headers: { origin, "access-control-request-method": "POST", "access-control-request-headers": "authorization,content-type,mcp-protocol-version" },
+  });
+
+test("a request without Authorization gets 401 with a challenge that has no error code, on both MCP paths", async (t) => {
+  const { api, url } = await setup(t, () => ({ body: {} }));
+
+  for (const path of MCP_PATHS) {
+    const none = await post(url, VALIDATE, { path });
+    const empty = await post(url, VALIDATE, { path, headers: { authorization: "" } });
+    for (const response of [none, empty]) {
+      assert.equal(response.status, 401);
+      assert.equal(response.headers.get("www-authenticate"), NO_TOKEN_CHALLENGE(path));
+    }
+  }
+  assert.equal(api.requests.length, 0);
+});
+
+test("an untrusted Origin gets 403 before the token is read, and the refused origin is logged", async (t) => {
+  const { api, lines, url } = await setup(t, () => ({ body: {} }));
+  const token = await signToken();
+
+  for (const path of MCP_PATHS) {
+    for (const origin of ["https://evil.example", "null", "not a url", "http://connector.example.com", "https://connector.example.com:8443"]) {
+      const response = await post(url, VALIDATE, { token, path, headers: { origin } });
+      assert.equal(response.status, 403);
+      assert.equal(response.headers.get("access-control-allow-origin"), null);
+      assert.deepEqual(await response.json(), { jsonrpc: "2.0", error: { code: -32000, message: "Forbidden: the Origin header is not allowed" }, id: null });
+    }
+  }
+  const noToken = await post(url, VALIDATE, { headers: { origin: "https://evil.example" } });
+  assert.equal(noToken.status, 403);
+  assert.equal(api.requests.length, 0);
+  assert.deepEqual(JSON.parse(lines[0]), { event: "origin_refused", origin: "https://evil.example" });
+  assert.equal(lines.length, 11);
+  assert.equal(lines.every((line) => !line.includes(token)), true);
+});
+
+test("the origin of the base URL, localhost and 127.0.0.1 on any port are trusted, and the answer carries the CORS headers", async (t) => {
+  const { url } = await setup(t, () => ({ body: {}, headers: headers(1, "req-o") }));
+  const token = await signToken();
+
+  for (const origin of [BASE_URL, "http://localhost:6274", "http://127.0.0.1:3000", "https://localhost"]) {
+    const response = await post(url, VALIDATE, { token, headers: { origin } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("access-control-allow-origin"), origin);
+    assert.equal(response.headers.get("access-control-expose-headers"), "WWW-Authenticate, Mcp-Session-Id");
+    assert.equal(response.headers.get("vary"), "Origin");
+    await response.text();
+  }
+});
+
+test("origins named in allowedOrigins are trusted and others are not", async (t) => {
+  const { url } = await setup(t, () => ({ body: {} }), { allowedOrigins: ["https://inspector.example.org"] });
+  const token = await signToken();
+
+  const allowed = await post(url, VALIDATE, { token, headers: { origin: "https://inspector.example.org" } });
+  const other = await post(url, VALIDATE, { token, headers: { origin: "https://inspector.example.org:444" } });
+
+  assert.deepEqual([allowed.status, other.status], [200, 403]);
+});
+
+test("a preflight from a trusted origin gets 204 with the CORS headers and no token check, on both MCP paths", async (t) => {
+  const { api, url } = await setup(t, () => ({ body: {} }));
+
+  for (const path of MCP_PATHS) {
+    const response = await PREFLIGHT("http://localhost:6274", path, url);
+    assert.equal(response.status, 204);
+    assert.deepEqual(Object.fromEntries(["access-control-allow-origin", "access-control-allow-methods", "access-control-allow-headers", "access-control-max-age", "vary"].map((name) => [name, response.headers.get(name)])), {
+      "access-control-allow-origin": "http://localhost:6274",
+      "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+      "access-control-allow-headers": "Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id, Last-Event-ID",
+      "access-control-max-age": "600",
+      vary: "Origin",
+    });
+  }
+  assert.equal(api.requests.length, 0);
+});
+
+test("a preflight from an untrusted origin gets 403, and an OPTIONS without Origin is answered as before", async (t) => {
+  const { url } = await setup(t, () => ({ body: {} }));
+
+  const evil = await PREFLIGHT("https://evil.example", "/v3/mcp", url);
+  const plain = await fetch(`${url}/v3/mcp`, { method: "OPTIONS" });
+
+  assert.equal(evil.status, 403);
+  assert.equal(evil.headers.get("access-control-allow-origin"), null);
+  assert.equal(plain.status, 401);
+  assert.equal(plain.headers.get("access-control-allow-origin"), null);
+  assert.equal(plain.headers.get("www-authenticate"), NO_TOKEN_CHALLENGE("/v3/mcp"));
+});
+
+test("the 401 and 403 answers to a trusted origin carry the CORS headers, so a browser can read the challenge", async (t) => {
+  const { url } = await setup(t, () => ({ body: {} }));
+  const origin = "http://localhost:6274";
+
+  const noToken = await post(url, VALIDATE, { headers: { origin } });
+  const bad = await post(url, VALIDATE, { token: "not-a-jwt", headers: { origin } });
+  const scope = await post(url, VALIDATE, { token: await signToken({ scope: "read" }), headers: { origin } });
+
+  assert.deepEqual([noToken.status, bad.status, scope.status], [401, 401, 403]);
+  for (const response of [noToken, bad, scope]) {
+    assert.equal(response.headers.get("access-control-allow-origin"), origin);
+    assert.equal(response.headers.get("access-control-expose-headers"), "WWW-Authenticate, Mcp-Session-Id");
+  }
+  assert.equal(bad.headers.get("www-authenticate"), challenge("invalid_token", "The access token is invalid or has expired"));
+});
+
+test("the discovery documents answer a trusted origin with CORS headers and its preflight with 204, and refuse an untrusted one", async (t) => {
+  const { url } = await setup(t, () => ({ body: {} }));
+  const origin = "http://localhost:6274";
+
+  for (const path of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource/v3/mcp"]) {
+    const get = await fetch(`${url}${path}`, { headers: { origin } });
+    const preflight = await PREFLIGHT(origin, path, url);
+    const evil = await fetch(`${url}${path}`, { headers: { origin: "https://evil.example" } });
+    const plain = await fetch(`${url}${path}`);
+    assert.deepEqual([get.status, preflight.status, evil.status, plain.status], [200, 204, 403, 200]);
+    assert.equal(get.headers.get("access-control-allow-origin"), origin);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), origin);
+    assert.equal(plain.headers.get("access-control-allow-origin"), null);
+  }
+});
+
+test("MCP_ALLOWED_ORIGINS is a comma-separated list of exact origins, and anything else stops the start-up", () => {
+  const env = { MCP_BASE_URL: BASE_URL, AUTH_JWT_SECRET: SECRET };
+
+  assert.deepEqual(httpConfig(env).allowedOrigins, []);
+  assert.deepEqual(httpConfig({ ...env, MCP_ALLOWED_ORIGINS: " https://a.example , http://localhost:5173,," }).allowedOrigins, ["https://a.example", "http://localhost:5173"]);
+  for (const value of ["a.example", "https://a.example/", "https://a.example/path", "*", "https://a.example,null"]) {
+    assert.throws(() => httpConfig({ ...env, MCP_ALLOWED_ORIGINS: value }), { message: /MCP_ALLOWED_ORIGINS/ });
+  }
 });
