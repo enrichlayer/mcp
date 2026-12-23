@@ -166,6 +166,18 @@ export const toolDefs: ToolDef[] = [
       RESULT,
     ].join(" "),
   },
+  {
+    name: "get_credit_balance",
+    title: "Get Credit Balance",
+    path: "/v3/credit-balance",
+    returns: "object",
+    description: [
+      "Get the number of credits the account has left, from top-ups and from its subscription.",
+      "The call is free and takes no parameters.",
+      "The balance can lag behind the latest calls by a few seconds to a few minutes, because credits are deducted in batches.",
+      "The result has the balance in `data.creditBalance`, the credits charged for the call, which is 0, in `creditCost` and the `requestId` to quote to support.",
+    ].join(" "),
+  },
 ];
 
 export const moreToolDef = {

@@ -71,7 +71,7 @@ test("a call of a name that was never a tool lists the tools of this server", as
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "This server has no tool with that name. Its tools are get_person_profile, get_company_profile, get_company_posts, search_companies, search_people, search_company_logos, find_work_emails, validate_email and get_more. If none of them does what the user needs, tell the user that this server cannot do it, and stop. Do not work around it with other paid calls or with guesses. Nothing was looked up or charged.",
+    "This server has no tool with that name. Its tools are get_person_profile, get_company_profile, get_company_posts, search_companies, search_people, search_company_logos, find_work_emails, validate_email, get_credit_balance and get_more. If none of them does what the user needs, tell the user that this server cannot do it, and stop. Do not work around it with other paid calls or with guesses. Nothing was looked up or charged.",
   );
   assert.equal(api.requests.length, 0);
 });
@@ -84,7 +84,7 @@ test("a name that is an Object.prototype key is answered like any other unknown 
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "This server has no tool with that name. Its tools are get_person_profile, get_company_profile, get_company_posts, search_companies, search_people, search_company_logos, find_work_emails, validate_email and get_more. If none of them does what the user needs, tell the user that this server cannot do it, and stop. Do not work around it with other paid calls or with guesses. Nothing was looked up or charged.",
+    "This server has no tool with that name. Its tools are get_person_profile, get_company_profile, get_company_posts, search_companies, search_people, search_company_logos, find_work_emails, validate_email, get_credit_balance and get_more. If none of them does what the user needs, tell the user that this server cannot do it, and stop. Do not work around it with other paid calls or with guesses. Nothing was looked up or charged.",
   );
 });
 
@@ -114,7 +114,7 @@ test("the list of v2 tools holds the 25 tools of the v2 server and the v3 tools 
     enrich_job_count: [],
     enrich_company_search: ["search_companies"],
     enrich_person_search: ["search_people"],
-    enrich_credit_balance: [],
+    enrich_credit_balance: ["get_credit_balance"],
   });
 });
 

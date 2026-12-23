@@ -1,6 +1,6 @@
 # Enrich Layer v3 MCP server
 
-An [MCP](https://modelcontextprotocol.io) server for the Enrich Layer v3 API on `api.enrichlayer.com`. It gives an AI agent nine tools: person and company profiles, people search, company posts, company search, company logos, work email search, email validation and the next pages of a long answer.
+An [MCP](https://modelcontextprotocol.io) server for the Enrich Layer v3 API on `api.enrichlayer.com`. It gives an AI agent ten tools: person and company profiles, people search, company posts, company search, company logos, work email search, email validation, the credit balance and the next pages of a long answer.
 
 The hosted server at `https://mcp.enrichlayer.com/mcp` needs nothing installed: add the address to your client and sign in with your Enrich Layer account. You can also run the server on your own machine with an API key.
 
@@ -141,6 +141,7 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 | `search_company_logos` | `GET /v3/company/logo` | Companies matching a name or domain (`q`), with logo URLs. |
 | `find_work_emails` | `GET /v3/email/prospect` | Work email candidates for `full_name`, or `first_name` and/or `last_name`, at a company `domain`. |
 | `validate_email` | `GET /v3/email/validate` | Whether one email address is deliverable. |
+| `get_credit_balance` | `GET /v3/credit-balance` | The credits the account has left (`creditBalance`). The call is free and takes no parameters; the balance can lag behind the latest calls by a few seconds to a few minutes. |
 | `get_more` | — | One page of a list left out of a long answer, by cursor; every page is a new, charged lookup. |
 
 The input schemas are generated from the published v3 OpenAPI spec, so parameter names and allowed values are the ones v3 accepts.
@@ -214,7 +215,7 @@ A dash means that v3 has no tool for it.
 | `enrich_job_count` | — |
 | `enrich_company_search` | `search_companies`, by name only |
 | `enrich_person_search` | `search_people` |
-| `enrich_credit_balance` | — |
+| `enrich_credit_balance` | `get_credit_balance` |
 
 ## What a call returns
 
