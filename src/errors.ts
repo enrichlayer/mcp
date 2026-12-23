@@ -20,6 +20,12 @@ export interface MessageOptions {
   signedIn?: boolean;
 }
 
+// The free-results headers tell the used-up allowance from the per-account limit; the text of the answer does when the headers are missing.
+function isFreeResultsUsedUp(error: V3ApiError): boolean {
+  if (error.freeResults) return error.freeResults.remaining === 0;
+  return /free search results used up/i.test(error.body.description ?? "");
+}
+
 function apiErrorMessage(error: V3ApiError, hosted: boolean, signedIn: boolean): string {
   const reason = (error.body.description ?? error.body.name ?? `HTTP ${error.status}`).replace(/[.\s]+$/, "");
   const age = error.body.cachedProfileAgeSeconds;
@@ -48,8 +54,17 @@ function apiErrorMessage(error: V3ApiError, hosted: boolean, signedIn: boolean):
         : " Call again later, or raise maxAgeSeconds to accept an older cached copy.";
     return `No copy is fresh enough and a live lookup did not succeed: ${reason}.${cached}`;
   }
-  if (error.status === 429)
-    return `Rate limit reached for this account: ${reason}. The limit is counted per account, and new accounts have a very small limit until their first payment; wait a minute and call again.`;
+  if (error.status === 410)
+    return `The search ended: ${reason}. Call again without \`nextToken\`, with the filters you want.`;
+  if (error.status === 429 && isFreeResultsUsedUp(error)) {
+    const seconds = error.retryAfterSeconds ?? error.freeResults?.resetSeconds ?? 0;
+    const wait = seconds >= DAY_SECONDS ? `about ${Math.round(seconds / DAY_SECONDS)} days (${seconds} s)` : `${seconds} s`;
+    return `The plan's free search results are used up. They reset in ${wait}. Tell the user, and do not search again before then. get_person_profile with a personId you already have still works and is charged as a profile lookup.`;
+  }
+  if (error.status === 429) {
+    const wait = error.retryAfterSeconds === null ? "Nothing was retried. Wait before the next call and do not repeat this one straight away." : `Wait ${error.retryAfterSeconds} s before the next call; a call made sooner is refused too.`;
+    return `Rate limit reached: ${reason}. The limit is counted per account and can be low. ${wait}`;
+  }
   if (error.status >= 500)
     return `Enrich Layer is unavailable right now (${error.status}): ${reason}. Try again in a few minutes.`;
   return `Enrich Layer API error ${error.status}: ${reason}. Try again later; if it keeps failing, contact ${SUPPORT_EMAIL} with the request id.`;

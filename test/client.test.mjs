@@ -37,7 +37,7 @@ test("retries 429 and 5xx, then returns the answer", async (t) => {
     attempt === 1
       ? { status: 429, body: { code: 429, name: "Too Many Requests", description: "Rate limit exceeded" }, headers: { "Retry-After": "0" } }
       : attempt === 2
-        ? { status: 503, body: { code: 503, name: "Service Unavailable", description: "Billing service unavailable" } }
+        ? { status: 503, body: { code: 503, name: "Service Unavailable", description: "Billing service unavailable" }, headers: headers(0, "req-3a") }
         : { body: PERSON, headers: headers(1, "req-3") },
   );
   t.after(api.close);
@@ -46,6 +46,107 @@ test("retries 429 and 5xx, then returns the answer", async (t) => {
 
   assert.equal(api.requests.length, 3);
   assert.deepEqual(result.data, PERSON);
+});
+
+test("does not repeat a 5xx that was charged or whose charge is not known", async (t) => {
+  const charged = await startApi(() => ({ status: 503, body: { description: "Down" }, headers: headers(1, "req-c") }));
+  const unknown = await startApi(() => ({ status: 503, body: { description: "Down" } }));
+  t.after(charged.close);
+  t.after(unknown.close);
+
+  await assert.rejects(testClient(charged.url)({ path: "/v3/person", params: { profile: "jane" } }), (error) => error.creditCost === 1);
+  await assert.rejects(testClient(unknown.url)({ path: "/v3/person", params: { profile: "jane" } }), (error) => error.creditCost === null);
+
+  assert.deepEqual([charged.requests.length, unknown.requests.length], [1, 1]);
+});
+
+test("does not wait for a 429 that says the free results reset in 14 days, and keeps the wait", async (t) => {
+  const api = await startApi(() => ({
+    status: 429,
+    body: { code: 429, name: "Too Many Requests", description: "Free search results used up. They reset in 1209600 seconds." },
+    headers: { "Retry-After": "1209600" },
+  }));
+  t.after(api.close);
+
+  await assert.rejects(testClient(api.url)({ path: "/v3/person/search", params: {}, body: { filters: { firstName: "jane" } } }), (error) => {
+    assert.ok(error instanceof V3ApiError);
+    assert.equal(error.status, 429);
+    assert.equal(error.retryAfterSeconds, 1_209_600);
+    return true;
+  });
+  assert.equal(api.requests.length, 1);
+});
+
+test("does not repeat a 429 that has no Retry-After", async (t) => {
+  const api = await startApi(() => ({ status: 429, body: { code: 429, name: "Too Many Requests", description: "Rate limit exceeded" } }));
+  t.after(api.close);
+
+  await assert.rejects(testClient(api.url)({ path: "/v3/person/search", params: {}, body: { filters: { firstName: "jane" } } }), (error) => {
+    assert.ok(error instanceof V3ApiError);
+    assert.equal(error.retryAfterSeconds, null);
+    return true;
+  });
+  assert.equal(api.requests.length, 1);
+});
+
+test("does not repeat a 429 whose Retry-After is five minutes, and keeps the wait", async (t) => {
+  const api = await startApi(() => ({ status: 429, body: { description: "Rate limit exceeded" }, headers: { "Retry-After": "287" } }));
+  t.after(api.close);
+
+  await assert.rejects(testClient(api.url)({ path: "/v3/person", params: { profile: "jane" } }), (error) => error.retryAfterSeconds === 287);
+  assert.equal(api.requests.length, 1);
+});
+
+test("keeps the free-results headers of a 429 on the error", async (t) => {
+  const api = await startApi(() => ({
+    status: 429,
+    body: { description: "Free search results used up" },
+    headers: { "Retry-After": "3600", "X-EnrichLayer-Free-Results-Limit": "1000", "X-EnrichLayer-Free-Results-Remaining": "0", "X-EnrichLayer-Free-Results-Reset": "3600" },
+  }));
+  t.after(api.close);
+
+  await assert.rejects(testClient(api.url)({ path: "/v3/person/search", params: {}, body: { filters: { firstName: "jane" } } }), (error) => {
+    assert.deepEqual(error.freeResults, { limit: 1000, remaining: 0, resetSeconds: 3_600 });
+    return true;
+  });
+});
+
+test("retries a 429 whose Retry-After is at most 30 seconds", async (t) => {
+  const api = await startApi((_request, attempt) =>
+    attempt === 1 ? { status: 429, body: { description: "Rate limit exceeded" }, headers: { "Retry-After": "0" } } : { body: PERSON, headers: headers(1, "req-r") },
+  );
+  t.after(api.close);
+
+  await testClient(api.url)({ path: "/v3/person", params: { profile: "jane" } });
+
+  assert.equal(api.requests.length, 2);
+});
+
+test("sends a POST with the JSON body and the content type when the request has a body, and reads the free results headers", async (t) => {
+  const api = await startApi(() => ({
+    body: { results: [] },
+    headers: {
+      ...headers(0, "req-p"),
+      "X-EnrichLayer-Free-Results-Limit": "1000",
+      "X-EnrichLayer-Free-Results-Remaining": "998",
+      "X-EnrichLayer-Free-Results-Reset": "1209000",
+    },
+  }));
+  t.after(api.close);
+
+  const result = await testClient(api.url)({ path: "/v3/person/search", params: {}, body: { filters: { firstName: "jane" }, pageSize: 2 } });
+
+  const [request] = api.requests;
+  assert.deepEqual([request.method, request.path, request.query], ["POST", "/v3/person/search", {}]);
+  assert.equal(request.headers["content-type"], "application/json");
+  assert.equal(request.headers.authorization, "Bearer test-key");
+  assert.equal(request.body, '{"filters":{"firstName":"jane"},"pageSize":2}');
+  assert.deepEqual(result, {
+    data: { results: [] },
+    creditCost: 0,
+    requestId: "req-p",
+    freeResults: { limit: 1000, remaining: 998, resetSeconds: 1_209_000 },
+  });
 });
 
 test("stops after two retries and reports the last error", async (t) => {

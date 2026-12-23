@@ -1,6 +1,6 @@
 # Enrich Layer v3 MCP server
 
-An [MCP](https://modelcontextprotocol.io) server for the Enrich Layer v3 API on `api.enrichlayer.com`. It gives an AI agent eight tools: person and company profiles, company posts, company search, company logos, work email search, email validation and the next pages of a long answer.
+An [MCP](https://modelcontextprotocol.io) server for the Enrich Layer v3 API on `api.enrichlayer.com`. It gives an AI agent nine tools: person and company profiles, people search, company posts, company search, company logos, work email search, email validation and the next pages of a long answer.
 
 The hosted server at `https://mcp.enrichlayer.com/v3/mcp` needs nothing installed: add the address to your client and sign in with your Enrich Layer account. You can also run the server on your own machine with an API key.
 
@@ -16,7 +16,7 @@ This is a separate server from the v2 one ([`@enrichlayer/mcp-server`](https://w
 - **Whose credits:** the server works under the Enrich Layer account you sign in with or, for the local server, the account whose key is set in `ENRICHLAYER_API_KEY`. Every successful call is charged to that account; the result shows the credits charged in `creditCost`. Calls that end in an error are not charged.
 - **Get a key (local server only):** log in at [enrichlayer.com/dashboard](https://enrichlayer.com/dashboard), open the API Key tab and copy the key.
 - **A separate account for an agent:** a person creates an Enrich Layer account on the website and tops it up, then signs in with it in the agent's client or, for the local server, puts its API key into the agent's MCP config. The person owns the account and its credits.
-- **Rate limit:** the limit is counted per account. New accounts have a very small limit until their first payment.
+- **Rate limit:** the limit is counted per account and can be low. When it is reached the call fails and, if the API says how long to wait, the error says it. A call that is refused for rate is not repeated unless the wait is 30 seconds or less.
 
 ## Install
 
@@ -133,10 +133,11 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 
 | Tool | v3 endpoint | What it does |
 | -- | -- | -- |
-| `get_person_profile` | `GET /v3/person` | One person by exactly one identifier: `profile` (LinkedIn URL or username), `email`, `twitter`, `facebook` or `github`. Optional sections: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`. |
+| `get_person_profile` | `GET /v3/person` | One person by exactly one identifier: `profile` (LinkedIn URL or username), `personId` (from `search_people`), `email`, `twitter`, `facebook` or `github`. Optional sections: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`. |
 | `get_company_profile` | `GET /v3/company` | One company by its LinkedIn company or showcase page `url`. Optional sections: `funding`, `exits`, `acquisitions`, `extra`, `activities`. |
 | `get_company_posts` | `GET /v3/company/posts` | One page of the archive of posts of a company page (`url`), newest first: `page` counts from 1, `pageSize` is 1 to 100. Every page is free. Ask for `pageSize` 50 or less, so that the page fits in one answer; `get_company_profile` with `activities` returns the first 10 posts. |
 | `search_companies` | `GET /v3/company/search` | Companies matching a name (`q`), up to 10. |
+| `search_people` | `POST /v3/person/search` | People by filters (`filters`, `exclude`, `pageSize` up to 25, `nextToken`): teasers with `personId`, first name, masked last name, location and current roles. Costs no credits; each person returned uses one of the plan's free results, and `pageSize: 0` returns only `totalCount`. A field that a filter does not take is refused before the call. Beta. |
 | `search_company_logos` | `GET /v3/company/logo` | Companies matching a name or domain (`q`), with logo URLs. |
 | `find_work_emails` | `GET /v3/email/prospect` | Work email candidates for `full_name`, or `first_name` and/or `last_name`, at a company `domain`. |
 | `validate_email` | `GET /v3/email/validate` | Whether one email address is deliverable. |
@@ -152,9 +153,25 @@ Ask only for the sections you need: each one adds data, and most add to the cost
 - `find_work_emails` returns candidates, each with a validation verdict in `validity`; only `valid` is confirmed deliverable.
 - `validate_email` returns the verdict in `emailStatus`.
 
+### People search
+
+`search_people` finds people by filters and returns teasers, not profiles: `personId`, first name, a masked last name such as `E***e`, location and current roles with their company. To read the full profile of a person, pass the `personId` to `get_person_profile`. That call is charged as a profile lookup; the search itself costs no credits.
+
+Every person a search returns uses one of the free results of your plan, so ask for few: the default `pageSize` is 10 and the most is 25. `pageSize: 0` returns only `totalCount`, the number of people who match. The result shows the allowance in `freeResults` (`limit`, `remaining` and `resetSeconds`). When the free results are used up, the call fails and says when they reset; the server does not retry it.
+
+When there is a next page, the answer has `nextToken`. Send it with the same `filters` and `exclude` to read that page; `pageSize` may change between pages. A changed `filters` or `exclude` ends the search (410), and the next call starts again without `nextToken`. A search answer is not split for `get_more`: when a page does not fit in 24,000 bytes, ask for a smaller `pageSize`.
+
+The API can also return full profiles with each hit (`enrich`), billed per hit. The tool leaves that out, so that one call cannot charge a page of profiles; look up the few people you want with `get_person_profile`.
+
+Example input:
+
+```json
+{ "filters": { "currentRole": { "title": "head of talent", "company": { "domain": ["example.com"] } } }, "pageSize": 5 }
+```
+
 ### Server instructions
 
-When a client connects, the server sends instructions: what it covers, what it does not have, and five rules for using the tools. Answer a question about a specific company or person from a lookup here, not from general knowledge. Add an optional section only when the user asked for that data. Start a live lookup only when the user asked for fresh data. Before making more than five paid calls, say how many the task takes. Do not repeat a lookup with guessed inputs. A client that passes server instructions to its model needs no prompt of its own for this. The tool descriptions stay complete for clients that do not.
+When a client connects, the server sends instructions: what it covers, what it does not have, and six rules for using the tools. Answer a question about a specific company or person from a lookup here, not from general knowledge. People search costs no credits; pass a teaser's `personId` to `get_person_profile` only for people the user wants. Add an optional section only when asked for it. Start a live lookup only when asked for fresh data. Before more than five paid calls, say how many the task takes. Do not repeat a lookup with guessed inputs. A client that passes server instructions to its model needs no prompt of its own for this. The tool descriptions stay complete for clients that do not.
 
 ## Coming from the v2 server
 
@@ -168,13 +185,13 @@ A dash means that v3 has no tool for it.
 | `enrich_company_lookup` | `search_companies` by name, `search_company_logos` by name or domain |
 | `enrich_company_id_lookup` | — |
 | `enrich_company_picture` | `get_company_profile` (`profileImageUrl`) or `search_company_logos` (`logoUrl`) |
-| `enrich_employee_list` | — |
-| `enrich_employee_count` | `get_company_profile` (`companySize.employeeCount`) |
-| `enrich_employee_search` | — |
+| `enrich_employee_list` | `search_people` with `currentRole.company`; last names are masked |
+| `enrich_employee_count` | `get_company_profile` (`companySize.employeeCount`), or `search_people` with `pageSize: 0` to count by filter |
+| `enrich_employee_search` | `search_people` |
 | `enrich_person_profile` | `get_person_profile` |
-| `enrich_person_lookup` | — |
+| `enrich_person_lookup` | `search_people` by `firstName`, `lastName` and company, then `get_person_profile` with `personId` |
 | `enrich_person_picture` | `get_person_profile` (`profileImageUrl`) |
-| `enrich_role_lookup` | — |
+| `enrich_role_lookup` | `search_people` with `currentRole.title` and `currentRole.company` |
 | `enrich_reverse_email` | `get_person_profile` with `email` |
 | `enrich_reverse_phone` | — |
 | `enrich_work_email` | `get_person_profile` with `workEmail: "include"` |
@@ -182,12 +199,12 @@ A dash means that v3 has no tool for it.
 | `enrich_personal_email` | `get_person_profile` with `personalEmail: "include"` |
 | `enrich_disposable_email` | `validate_email` (`isDisposable`) |
 | `enrich_school_profile` | — |
-| `enrich_student_list` | — |
+| `enrich_student_list` | `search_people` with `education.school` |
 | `enrich_job_profile` | — |
 | `enrich_job_search` | — |
 | `enrich_job_count` | — |
 | `enrich_company_search` | `search_companies`, by name only |
-| `enrich_person_search` | — |
+| `enrich_person_search` | `search_people` |
 | `enrich_credit_balance` | — |
 
 ## What a call returns
@@ -195,6 +212,7 @@ A dash means that v3 has no tool for it.
 - `data` — the v3 answer, with fields that have no value (null, empty lists, empty objects, empty text) left out. For an optional section, a missing field means it found nothing or was not asked for.
 - `creditCost` — credits charged for the call, from the `X-EnrichLayer-Credit-Cost` header.
 - `requestId` — the `X-Request-Id` of the call; quote it to support.
+- `freeResults` — only for `search_people`: the free results the plan allows (`limit`), the ones left (`remaining`) and the seconds until they reset (`resetSeconds`).
 
 The result comes as MCP structured content and as the same JSON in a text block.
 
@@ -206,7 +224,7 @@ Pass the `cursor` to `get_more` to read the list one page at a time. Every page 
 
 A cursor repeats what identifies the profile, so a URL, username, email address, name, `q` or `domain` longer than 512 characters is refused before the call; pass a page URL without its tracking parameters.
 
-Errors come back as tool errors with a readable message, `creditCost`, `requestId` and the next step to take: invalid parameters (400), an invalid or missing key (401), not enough credits or no access (403), not found (404), no copy fresh enough (409, with the age of the newest cached copy), rate limit (429) and service errors (5xx). The server retries 429 and 5xx twice before it reports them. A call to a tool this server does not have also comes back as a tool error.
+Errors come back as tool errors with a readable message, `creditCost`, `requestId` and the next step to take: invalid parameters (400), an invalid or missing key (401), not enough credits or no access (403), not found (404), no copy fresh enough (409, with the age of the newest cached copy), a search that ended (410), rate limit (429), used-up free search results (429, with the time until they reset) and service errors (5xx). The server retries a 429 only when the API says how long to wait and the wait is 30 seconds or less, and a 5xx that was not charged, twice before it reports them; it does not retry a 429 without a wait, used-up free results or a charged 5xx. A call to a tool this server does not have also comes back as a tool error.
 
 ## Freshness and long calls
 

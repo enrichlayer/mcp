@@ -388,7 +388,7 @@ test("D: a retry after a slow failed attempt asks for the token again instead of
   const { api, issuer, url } = await setup(t, {
     // expires_in 31 leaves 1 s of reuse; the first attempt outlasts it.
     answer: (_, n) => ({ status: 200, body: { access_token: `short-${n}`, issued_token_type: TOKEN_TYPE, token_type: "Bearer", expires_in: 31 } }),
-    respond: (_, n) => (n === 1 ? { status: 503, body: {}, delayMs: 1_300 } : { body: { emailStatus: "valid" }, headers: headers(1, "req-r") }),
+    respond: (_, n) => (n === 1 ? { status: 503, body: {}, headers: headers(0, "req-s"), delayMs: 1_300 } : { body: { emailStatus: "valid" }, headers: headers(1, "req-r") }),
   });
 
   const result = await callTool(url, await signEs256(issuer));

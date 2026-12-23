@@ -1,7 +1,7 @@
 import { MAX_INPUT_CHARS, PAGE_BYTES } from "../config.js";
 import { CUT_OFF_ADVICE, SUPPORT_EMAIL } from "../errors.js";
 import { KIND_PATHS, type Kind } from "../fit/cursor.js";
-import { v3Params, type V3Path } from "../generated/v3-params.js";
+import { v3BodyShapes, v3Params, type BodyShape, type V3Path } from "../generated/v3-params.js";
 import { NOT_HERE_ADVICE, V2_POINTER } from "../instructions.js";
 import { V2_TOOLS } from "./v2-tools.js";
 
@@ -11,14 +11,18 @@ export interface ToolDef {
   description: string;
   path: V3Path;
   returns: "object" | "array";
+  /** The parameters are sent as a JSON body in a POST, and the answer is not cut into pages for get_more. */
+  isBody?: boolean;
   checkParams?: (params: Record<string, unknown>) => string | null;
 }
 
-const PERSON_IDENTIFIERS = ["profile", "email", "twitter", "facebook", "github"];
+const PERSON_IDENTIFIERS = ["profile", "personId", "email", "twitter", "facebook", "github"];
 
 function isGiven(value: unknown): boolean {
   return typeof value === "string" ? value.trim() !== "" : value !== undefined;
 }
+
+export const SEARCH_PAGE_SIZE_MAX = 25;
 
 const LIMIT = PAGE_BYTES.toLocaleString("en-US");
 
@@ -44,6 +48,14 @@ const FRESHNESS = [
 
 const VERDICTS = "`valid`, `invalid`, `catchall`, `malformed` or another value";
 
+const SEARCH_PEOPLE = [
+  "Search people by filters and get a page of teasers: `personId`, first name, masked last name, location and current roles with their company.",
+  "A teaser is not a profile: to get the full profile, call get_person_profile with the `personId`.",
+  "The search costs no credits, but every person returned uses one of the plan's free results (`freeResults` in the answer shows how many are left; when they are used up the call fails and says when they reset).",
+  "The number of search calls an account may make in a short time is low: ask for few results, do not spend calls on guesses, and when a call is refused for rate, wait before the next one.",
+  "This search is in beta and may change.",
+].join(" ");
+
 export const toolDefs: ToolDef[] = [
   {
     name: "get_person_profile",
@@ -51,7 +63,7 @@ export const toolDefs: ToolDef[] = [
     path: "/v3/person",
     returns: "object",
     description: [
-      "Look up one person by exactly one identifier: `profile` (LinkedIn profile URL or username), `email`, `twitter`, `facebook` or `github`.",
+      "Look up one person by exactly one identifier: `profile` (LinkedIn profile URL or username), `personId` (from search_people), `email`, `twitter`, `facebook` or `github`.",
       "Optional sections add data to the answer and to the cost of the call: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`.",
       SECTIONS,
       "`personalEmail` and `workEmail` return only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: \"include\"`: if no entry in `contactInformation.emails` has `type: \"work\"`, no work email was found here, and find_work_emails with the person's name and company domain may still find candidates.",
@@ -104,6 +116,14 @@ export const toolDefs: ToolDef[] = [
       "Search companies by name (`q`). Returns up to 10 matches with the company name, logo URL, domain, industry, size, location and LinkedIn URL; pass the LinkedIn URL to get_company_profile for the full profile.",
       RESULT,
     ].join(" "),
+  },
+  {
+    name: "search_people",
+    title: "Search People",
+    path: "/v3/person/search",
+    returns: "object",
+    isBody: true,
+    description: SEARCH_PEOPLE,
   },
   {
     name: "search_company_logos",
@@ -166,6 +186,7 @@ const LONG_INPUT_ADVICE: Record<string, string> = {
   twitter: "pass the username, or the profile URL without tracking parameters",
   facebook: "pass the username, or the profile URL without tracking parameters",
   github: "pass the username, or the profile URL without tracking parameters",
+  personId: "pass the personId exactly as search_people returned it",
   email: "pass a single email address",
   q: "pass a shorter name or domain",
   full_name: "pass the name only",
@@ -211,6 +232,8 @@ export function answerTooLarge(tool: string, sections: string[], charge: Charge)
   return `This answer does not fit in ${LIMIT} bytes even with its long lists left out${next} ${chargedWithSupport(charge)}`;
 }
 
+export const SEARCH_PAGE_TOO_LARGE = `This page does not fit in ${LIMIT} bytes. Ask for a smaller pageSize. The free results of this page were used.`;
+
 export function pageTooLarge(kind: Kind, nextCursor: string | null, charge: Charge): string {
   const skip = nextCursor ? ` To skip this item and read the rest of the list, call get_more with the cursor ${nextCursor}.` : "";
   return `This page does not fit in ${LIMIT} bytes, so it cannot be read through MCP, and calling ${toolOf(kind)} again leads to the same page.${skip} ${chargedWithSupport(charge)}`;
@@ -225,10 +248,37 @@ const RENAMED_PARAMS: Record<string, string> = { fundingData: "funding", exitDat
 export function unknownParams(tool: string, path: V3Path, params: Record<string, unknown>): string | null {
   const unknown = Object.keys(params).filter((name) => !Object.hasOwn(v3Params[path], name));
   if (unknown.length === 0) return null;
-  const list = (names: string[]) => names.map((name) => `\`${name}\``).join(names.length === 2 ? " and " : ", ");
   const renamed = unknown.filter((name) => Object.hasOwn(RENAMED_PARAMS, name));
   const rename = renamed.length > 0 ? `; ${renamed.map((name) => `\`${name}\` is now \`${RENAMED_PARAMS[name]}\``).join(" and ")}` : "";
-  return `${list(unknown)} ${unknown.length === 1 ? "is not a parameter" : "are not parameters"} of ${tool}${rename}. Nothing was looked up or charged.`;
+  return `${names(unknown)} ${unknown.length === 1 ? "is not a parameter" : "are not parameters"} of ${tool}${rename}. Nothing was looked up or charged.`;
+}
+
+const names = (list: string[]) => list.map((name) => `\`${name}\``).join(list.length === 2 ? " and " : ", ");
+
+function unknownFields(value: unknown, shape: BodyShape, path: string, problems: string[]): void {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => unknownFields(item, shape, `${path}[${index}]`, problems));
+    return;
+  }
+  if (typeof value !== "object" || value === null) return;
+  const unknown = Object.keys(value).filter((name) => !Object.hasOwn(shape, name));
+  if (unknown.length > 0)
+    problems.push(`${names(unknown.map((name) => `${path}.${name}`))} ${unknown.length === 1 ? "is not a field" : "are not fields"}. \`${path}\` takes ${names(Object.keys(shape))}.`);
+  for (const [name, child] of Object.entries(shape)) {
+    const inner = (value as Record<string, unknown>)[name];
+    if (child !== null && inner !== undefined) unknownFields(inner, child, `${path}.${name}`, problems);
+  }
+}
+
+/** The body of a POST names its fields in nested objects; one the API does not know is refused here, before a call that counts against the account's limit. */
+export function unknownNestedFields(path: V3Path, params: Record<string, unknown>): string | null {
+  const shapes = v3BodyShapes[path];
+  if (!shapes) return null;
+  const problems: string[] = [];
+  for (const [name, shape] of Object.entries(shapes)) {
+    if (shape !== null && params[name] !== undefined) unknownFields(params[name], shape, name, problems);
+  }
+  return problems.length === 0 ? null : `${problems.join(" ")} Nothing was looked up or charged.`;
 }
 
 export const TOOL_NAMES = [...toolDefs.map((def) => def.name), moreToolDef.name];

@@ -28,7 +28,7 @@ export interface Cursor {
   i?: string[];
 }
 
-const PERSON_IDENTIFIERS = ["profile", "email", "twitter", "facebook", "github"];
+const PERSON_IDENTIFIERS = ["profile", "personId", "email", "twitter", "facebook", "github"];
 
 export const SECTIONS: Partial<Record<Kind, [string, string][]>> = {
   p: [
