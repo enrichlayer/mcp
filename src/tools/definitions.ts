@@ -51,6 +51,7 @@ const VERDICTS = "`valid`, `invalid`, `catchall`, `malformed` or another value";
 const SEARCH_PEOPLE = [
   "Search people by filters and get a page of teasers: `personId`, first name, masked last name, location and current roles with their company.",
   "A teaser is not a profile: to get the full profile, call get_person_profile with the `personId`.",
+  "A person's personal or work email comes from get_person_profile with the `personId` and `personalEmail` or `workEmail` set to \"include\"; that call is charged.",
   "The search costs no credits, but every person returned uses one of the plan's free results (`freeResults` in the answer shows how many are left; when they are used up the call fails and says when they reset).",
   "The number of search calls an account may make in a short time is low: ask for few results, do not spend calls on guesses, and when a call is refused for rate, wait before the next one.",
   "This search is in beta and may change.",
