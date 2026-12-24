@@ -1,10 +1,28 @@
 # Enrich Layer v3 MCP server
 
-An [MCP](https://modelcontextprotocol.io) server for the Enrich Layer v3 API on `api.enrichlayer.com`. It gives an AI agent ten tools: person and company profiles, people search, company posts, company search, company logos, work email search, email validation, the credit balance and the next pages of a long answer.
+The Enrich Layer MCP server gives an AI agent business data on companies and the professionals who work at them, for sales, recruiting and market research. It is an [MCP](https://modelcontextprotocol.io) server for the Enrich Layer v3 API on `api.enrichlayer.com`.
+
+With its ten tools an agent can:
+
+- **Companies:** search companies by name, get a company profile, read a company's posts and find company logos.
+- **Professionals:** search for professionals by role, company, location and skills, and get a work profile.
+- **Work email:** find work email candidates for a person at a company.
+- **Email validation:** check whether an email address is deliverable.
+- **Credits:** see how many credits the account has left.
+- **Long answers:** read the rest of an answer that is too long for one result.
 
 The hosted server at `https://mcp.enrichlayer.com/mcp` needs nothing installed: add the address to your client and sign in with your Enrich Layer account. You can also run the server on your own machine with an API key.
 
-This is a separate server from the v2 one ([`@enrichlayer/mcp-server`](https://www.npmjs.com/package/@enrichlayer/mcp-server)), which keeps working as before.
+This is a separate server from the v2 one ([`@enrichlayer/mcp-server`](https://www.npmjs.com/package/@enrichlayer/mcp-server)), which keeps working as before. If you used the v2 server, or this one up to version 0.7.2, see [Upgrading](https://github.com/enrichlayer/mcp/blob/main/docs/upgrading.md) for the new tool names.
+
+## Data sources, legal basis and opt-out
+
+Enrich Layer returns professional and contact details of named people. This is where the data comes from and how to be removed.
+
+- **Where the data comes from.** Publicly accessible sources, such as business registries, regulatory filings, company websites, professional networking platforms, news articles and press releases. We may also license or otherwise acquire data from third-party data providers, data brokers and strategic partners.
+- **Legal basis.** Where we rely on legitimate interests as a lawful basis, such as providing B2B intelligence services to facilitate commerce or helping businesses identify and connect with relevant prospects, we balance these interests against the rights and freedoms of individuals, who typically have the right to object. See our [Privacy Policy](https://enrichlayer.com/privacy-policy).
+- **How a listed person opts out.** You can ask us to stop selling or sharing your personal data, or to delete it, with the [opt-out form in our Trust Center](https://enrichlayer.com/trust-center#data-portal) or by emailing [privacy@enrichlayer.com](mailto:privacy@enrichlayer.com).
+- **What is returned only on request.** Work email, personal email, phone numbers (which can include mobile numbers) and a person’s recent posts are returned only when you ask for them. A profile can also list articles the person published, with title, link and date, without being asked.
 
 ## Requirements
 
@@ -13,7 +31,7 @@ This is a separate server from the v2 one ([`@enrichlayer/mcp-server`](https://w
 
 ## Account and credits
 
-- **Whose credits:** the server works under the Enrich Layer account you sign in with or, for the local server, the account whose key is set in `ENRICHLAYER_API_KEY`. Every successful call is charged to that account; the result shows the credits charged in `creditCost`. Calls that end in an error are not charged.
+- **Whose credits:** the server works under the Enrich Layer account you sign in with or, for the local server, the account whose key is set in `ENRICHLAYER_API_KEY`. Calls are charged to that account, except the free ones: people search, company posts and the credit balance. The result shows the credits charged in `creditCost`, and an error says what was charged too.
 - **Get a key (local server only):** log in at [enrichlayer.com/dashboard](https://enrichlayer.com/dashboard), open the API Key tab and copy the key.
 - **A separate account for an agent:** a person creates an Enrich Layer account on the website and tops it up, then signs in with it in the agent's client or, for the local server, puts its API key into the agent's MCP config. The person owns the account and its credits.
 - **Rate limit:** the limit is counted per account and can be low. When it is reached the call fails and, if the API says how long to wait, the error says it. A call that is refused for rate is not repeated unless the wait is 30 seconds or less.
@@ -142,16 +160,19 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 | `enrichlayer_work_contact_find` | `GET /v3/email/prospect` | Work email candidates for `full_name`, or `first_name` and/or `last_name`, at a company `domain`. |
 | `enrichlayer_contact_validate` | `GET /v3/email/validate` | Whether one email address is deliverable. It does not check phone numbers. |
 | `enrichlayer_credits_check` | `GET /v3/credit-balance` | The credits the account has left (`creditBalance`). The call is free and takes no parameters; the balance can lag behind the latest calls by a few seconds to a few minutes. |
-| `enrichlayer_results_more` | — | One page of a list left out of a long answer, by cursor; every page is a new, charged lookup. |
+| `enrichlayer_results_more` | — | One page of a list left out of a long answer, by cursor; every page is a new lookup and is charged like the first one, so pages of company posts are free. |
+
+To look up a professional, pass any one of the six identifiers; a LinkedIn profile is only one of them. To look up a company, pass the URL of its LinkedIn company or showcase page, which `enrichlayer_company_search` returns.
 
 The input schemas are generated from the published v3 OpenAPI spec, so parameter names and allowed values are the ones v3 accepts.
 
-Ask only for the sections you need: each one adds data, and most add to the cost. Every answer fits in 24,000 bytes, within the tool output limits of Claude Code, Codex, Claude Desktop and claude.ai; a longer profile comes as a first page with `more`, and `enrichlayer_results_more` reads the rest page by page, each page charged as a new lookup (see [Large answers](#large-answers)).
+Ask only for the sections you need: each one adds data, and most add to the cost. Every answer fits in 24,000 bytes, within the tool output limits of Claude Code, Codex, Claude Desktop and claude.ai; a longer profile comes as a first page with `more`, and `enrichlayer_results_more` reads the rest page by page, each page charged like the lookup it repeats (see [Large answers](#large-answers)).
 
 ### Email addresses
 
-- `enrichlayer_people_profile_enrich` with `personalEmail` or `workEmail` returns only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: "include"`; if no entry in `contactInformation.emails` has `type: "work"`, `enrichlayer_work_contact_find` with the person's name and company domain may still find candidates.
+- To find someone's work email from a profile URL, pass `profile` and `workEmail: "include"` to `enrichlayer_people_profile_enrich`; if no entry in `contactInformation.emails` has `type: "work"`, `enrichlayer_work_contact_find` with the person's name and company domain may still find candidates.
 - `enrichlayer_work_contact_find` returns candidates, each with a validation verdict in `validity`; only `valid` is confirmed deliverable.
+- `enrichlayer_people_profile_enrich` returns a personal email only with `personalEmail: "include"`. With `workEmail` or `personalEmail` it returns only addresses validated as deliverable.
 - `enrichlayer_contact_validate` returns the verdict in `emailStatus`.
 
 ### People search
@@ -173,66 +194,6 @@ Example input:
 ### Server instructions
 
 When a client connects, the server sends instructions: what it covers, what it does not have, and six rules for using the tools. Answer a question about a specific company or person from a lookup here, not from general knowledge. People search costs no credits; pass a teaser's `personId` to `enrichlayer_people_profile_enrich` only for people the user wants. Add an optional section only when asked for it. Start a live lookup only when asked for fresh data. Before more than five paid calls, say how many the task takes. Do not repeat a lookup with guessed inputs. A client that passes server instructions to its model needs no prompt of its own for this. The tool descriptions stay complete for clients that do not.
-
-## Data sources, legal basis and opt-out
-
-Enrich Layer returns professional and contact details of named people. This is where the data comes from and how to be removed.
-
-- **Where the data comes from.** Publicly accessible sources, such as business registries, regulatory filings, company websites, professional networking platforms, news articles and press releases. We may also license or otherwise acquire data from third-party data providers, data brokers and strategic partners.
-- **Legal basis.** Where we rely on legitimate interests as a lawful basis, such as providing B2B intelligence services to facilitate commerce or helping businesses identify and connect with relevant prospects, we balance these interests against the rights and freedoms of individuals, who typically have the right to object. See our [Privacy Policy](https://enrichlayer.com/privacy-policy).
-- **How a listed person opts out.** You can ask us to stop selling or sharing your personal data, or to delete it, with the [opt-out form in our Trust Center](https://enrichlayer.com/trust-center#data-portal) or by emailing [privacy@enrichlayer.com](mailto:privacy@enrichlayer.com).
-- **What is returned only on request.** Phone numbers, personal email addresses and a person’s recent posts are left out unless you ask for them.
-
-## Tool names up to version 0.7.2
-
-The tools have new names and take the same parameters. A call with an old name comes back as a tool error that gives the new one; reconnect the client to load the new list. A `cursor` from before the change still works.
-
-| Old name | New name |
-| -- | -- |
-| `search_people` | `enrichlayer_people_search` |
-| `get_person_profile` | `enrichlayer_people_profile_enrich` |
-| `find_work_emails` | `enrichlayer_work_contact_find` |
-| `validate_email` | `enrichlayer_contact_validate` |
-| `search_companies` | `enrichlayer_company_search` |
-| `get_company_profile` | `enrichlayer_company_enrich` |
-| `get_company_posts` | `enrichlayer_company_posts` |
-| `search_company_logos` | `enrichlayer_company_logo_search` |
-| `get_credit_balance` | `enrichlayer_credits_check` |
-| `get_more` | `enrichlayer_results_more` |
-
-## Coming from the v2 server
-
-This server has other tools than the v2 server (`@enrichlayer/mcp-server`), and fewer of them. A call to a v2 tool comes back as a tool error that names the v3 tool to use, or says that v3 has none. A client that still shows the v2 tools has an old tool list: reconnect it.
-
-A dash means that v3 has no tool for it.
-
-| v2 tool | In v3 |
-| -- | -- |
-| `enrich_company_profile` | `enrichlayer_company_enrich` |
-| `enrich_company_lookup` | `enrichlayer_company_search` by name, `enrichlayer_company_logo_search` by name or domain |
-| `enrich_company_id_lookup` | — |
-| `enrich_company_picture` | `enrichlayer_company_enrich` (`profileImageUrl`) or `enrichlayer_company_logo_search` (`logoUrl`) |
-| `enrich_employee_list` | `enrichlayer_people_search` with `currentRole.company`; last names are masked |
-| `enrich_employee_count` | `enrichlayer_company_enrich` (`companySize.employeeCount`), or `enrichlayer_people_search` with `pageSize: 0` to count by filter |
-| `enrich_employee_search` | `enrichlayer_people_search` |
-| `enrich_person_profile` | `enrichlayer_people_profile_enrich` |
-| `enrich_person_lookup` | `enrichlayer_people_search` by `firstName`, `lastName` and company, then `enrichlayer_people_profile_enrich` with `personId` |
-| `enrich_person_picture` | `enrichlayer_people_profile_enrich` (`profileImageUrl`) |
-| `enrich_role_lookup` | `enrichlayer_people_search` with `currentRole.title` and `currentRole.company` |
-| `enrich_reverse_email` | `enrichlayer_people_profile_enrich` with `email` |
-| `enrich_reverse_phone` | — |
-| `enrich_work_email` | `enrichlayer_people_profile_enrich` with `workEmail: "include"` |
-| `enrich_personal_contact` | `enrichlayer_people_profile_enrich` with `phoneNumber: "include"` |
-| `enrich_personal_email` | `enrichlayer_people_profile_enrich` with `personalEmail: "include"` |
-| `enrich_disposable_email` | `enrichlayer_contact_validate` (`isDisposable`) |
-| `enrich_school_profile` | — |
-| `enrich_student_list` | `enrichlayer_people_search` with `education.school` |
-| `enrich_job_profile` | — |
-| `enrich_job_search` | — |
-| `enrich_job_count` | — |
-| `enrich_company_search` | `enrichlayer_company_search`, by name only |
-| `enrich_person_search` | `enrichlayer_people_search` |
-| `enrich_credit_balance` | `enrichlayer_credits_check` |
 
 ## What a call returns
 
