@@ -2,7 +2,7 @@ import { MAX_INPUT_CHARS, PAGE_BYTES } from "../config.js";
 import { CUT_OFF_ADVICE, SUPPORT_EMAIL } from "../errors.js";
 import { KIND_PATHS, type Kind } from "../fit/cursor.js";
 import { v3BodyShapes, v3Defaults, v3Params, type BodyShape, type V3Path } from "../generated/v3-params.js";
-import { NOT_HERE_ADVICE, V2_POINTER } from "../instructions.js";
+import { V2_POINTER } from "../instructions.js";
 import { V2_CONTACT_OPTIONS, V2_TOOLS } from "./v2-tools.js";
 
 export interface ToolDef {
@@ -37,7 +37,7 @@ const MORE_IS_CHARGED = "Reading a page with enrichlayer_results_more is a new l
 
 const RESULT = `${RESULT_SHAPE} ${MORE_IS_CHARGED}`;
 
-const SECTIONS = "Ask only for the sections you need: each one adds data, and most add to the cost.";
+const SECTIONS = "Each section adds data, and most add to the cost.";
 
 const FRESHNESS = [
   "`maxAgeSeconds` is the oldest cached copy you accept (default 30 days, usually answered in seconds).",
@@ -52,7 +52,7 @@ const SEARCH_PEOPLE = [
   "For the full profile, call enrichlayer_people_profile_enrich with the `personId`.",
   "A personal or work email comes from enrichlayer_people_profile_enrich with the `personId` and `personalEmail` or `workEmail` set to \"include\"; that call is charged.",
   "The search costs no credits, but every person returned uses one of the plan's free results (`freeResults` in the answer shows how many are left; when they are used up the call fails and says when they reset).",
-  "An account may make few search calls in a short time: ask for few results, do not spend calls on guesses, and when a call is refused for rate, wait before the next one.",
+  "An account may make few search calls in a short time; a call above that rate is refused, and works again after a wait.",
   "This search is in beta and may change.",
 ].join(" ");
 
@@ -105,7 +105,7 @@ export const toolDefs: ToolDef[] = [
       `\`url\` is the same company or showcase page URL that enrichlayer_company_enrich takes; \`page\` counts from 1, and \`pageSize\` is from 1 to 100, and ${v3Defaults["/v3/company/posts"].pageSize} when left out.`,
       `Pass \`pageSize\` 50 or less and move through the archive with \`page\`: an answer is never longer than ${LIMIT} bytes, and a page of 100 posts is usually longer, so its \`posts\` are left out of \`data\` and named in \`more\`.`,
       "Use enrichlayer_results_more only when a page still did not fit.",
-      "An archive can hold tens of thousands of posts, so ask only for the pages you need.",
+      "An archive can hold tens of thousands of posts.",
       "Every page is free, and so is a page read with enrichlayer_results_more: it repeats the same request.",
       "The archive is served from storage only, with no live lookup, and `maxAgeSeconds` is not accepted; it keeps growing as new posts are added, so a page can shift between calls.",
       "A 404 means the company page is unknown to the archive; enrichlayer_company_enrich may still find that company.",
@@ -304,13 +304,13 @@ export function unknownNestedFields(path: V3Path, params: Record<string, unknown
 
 export const TOOL_NAMES = [...toolDefs.map((def) => def.name), moreToolDef.name];
 
-const STALE_TOOL_LIST = "If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client.";
+const STALE_TOOL_LIST = "A tool list that still has this tool is out of date; reconnecting Enrich Layer in the MCP client loads the current one.";
 
 export function missingTool(name: string): string {
   if (!Object.hasOwn(V2_TOOLS, name))
-    return `This server has no tool with that name. Its tools are ${TOOL_NAMES.slice(0, -1).join(", ")} and ${TOOL_NAMES.at(-1)}. If none of them does what the user needs, ${NOT_HERE_ADVICE} Nothing was looked up or charged.`;
+    return `This server has no tool with that name. Its tools are ${TOOL_NAMES.slice(0, -1).join(", ")} and ${TOOL_NAMES.at(-1)}. Nothing was looked up or charged.`;
   const replacements = V2_TOOLS[name];
   const option = Object.hasOwn(V2_CONTACT_OPTIONS, name) ? ` with \`${V2_CONTACT_OPTIONS[name]}: "include"\`` : "";
-  const advice = replacements.length > 0 ? `: use ${replacements.join(" or ")}${option} instead.` : `, and it has no tool that does the same: ${NOT_HERE_ADVICE}${V2_POINTER}`;
+  const advice = replacements.length > 0 ? `: use ${replacements.join(" or ")}${option} instead.` : `, and it has no tool that does the same.${V2_POINTER}`;
   return `\`${name}\` is a tool of the Enrich Layer v2 server. This is the v3 server${advice} ${STALE_TOOL_LIST} Nothing was looked up or charged.`;
 }
