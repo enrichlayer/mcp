@@ -1,0 +1,20 @@
+{
+  "name": "@enrichlayer/mcp-server-v3-tracing",
+  "private": true,
+  "description": "OpenTelemetry packages for the HTTP server's optional tracing. The container image installs them; an npm install of the server does not.",
+  "license": "MIT",
+  "dependencies": {
+    "@opentelemetry/api": "1.9.1",
+    "@opentelemetry/core": "2.12.2",
+    "@opentelemetry/exporter-metrics-otlp-grpc": "0.223.3",
+    "@opentelemetry/exporter-trace-otlp-grpc": "0.223.3",
+    "@opentelemetry/instrumentation": "0.223.3",
+    "@opentelemetry/instrumentation-undici": "0.33.0",
+    "@opentelemetry/resources": "2.12.2",
+    "@opentelemetry/sdk-metrics": "2.12.2",
+    "@opentelemetry/sdk-trace-base": "2.12.2",
+    "@opentelemetry/sdk-trace-node": "2.12.2",
+    "@opentelemetry/semantic-conventions": "1.37.0",
+    "@sentry/opentelemetry": "10.76.2"
+  }
+}

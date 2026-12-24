@@ -293,7 +293,9 @@ Each tool call writes one JSON line to stdout with the tool, the API status, `cr
 
 ### Optional telemetry
 
-The HTTP command loads OpenTelemetry only when `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set. It sends traces over OTLP/gRPC and, when a general or metrics endpoint is configured, sends metrics over OTLP/gRPC too. A metrics endpoint alone does not enable telemetry. The stdio command never loads the OpenTelemetry SDK.
+The HTTP command loads OpenTelemetry only when `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set. The OpenTelemetry packages are not dependencies of the npm package, so `npx` and `npm install` do not download them; the container image includes them, from the private `tracing` workspace in this repository. To trace the HTTP command from an npm install, install the packages listed in [`tracing/package.json`](tracing/package.json) next to it. When tracing is configured but those packages are missing, the server prints one line on stderr and runs without tracing; error reporting to Sentry is not affected.
+
+It sends traces over OTLP/gRPC and, when a general or metrics endpoint is configured, sends metrics over OTLP/gRPC too. A metrics endpoint alone does not enable telemetry. The stdio command never loads the OpenTelemetry SDK.
 
 Each tool call starts a new trace. Valid `traceparent` contexts in MCP `params._meta` and HTTP headers become links; they never select the parent or the sample decision. Outbound API requests carry the new trace's `traceparent` and `sentry-trace` headers. Trace sampling defaults to **10%**, configurable through `MCP_TRACE_SAMPLE_RATE`; this default was chosen without Sentry quota information. When a Sentry DSN is set, the same sampled traces go to Sentry. Error reporting keeps working independently of trace sampling.
 
@@ -311,7 +313,9 @@ Each module exports `createSpanProcessors(context)`, or a default function, that
 
 Extra modules fail open. A module that cannot be imported, that does not return span processors, or whose import and factory together take longer than 5 seconds, is skipped with one line on stderr naming only its position in the list, and the server starts without it. An error thrown or a promise rejected by a processor's `onStart`, `onEnding` or `onEnd` is caught and reported once; it never fails a tool call.
 
-On shutdown, after the HTTP drain, the server waits up to 5 seconds for tool calls still running to end their spans, so every processor sees them. Then each processor's `forceFlush()` and `shutdown()` run, each limited to 5 seconds and settling on its own, before errors are flushed to Sentry.
+On shutdown, after the HTTP drain, the server waits up to 1 second for tool calls still running to end their spans, so every processor sees them. Then each processor's `forceFlush()` and `shutdown()` run, settling on their own within the 2 seconds the trace exporter has to flush, before errors are flushed to Sentry.
+
+The whole shutdown fits a container's default 10 second stop timeout: on SIGTERM or SIGINT the server stops accepting connections, gives requests in flight up to 4 seconds, flushes traces and metrics for up to 2 seconds and errors for up to 1 second, then exits with code 0. If anything is still pending 8.5 seconds after the signal, or a second signal arrives, it exits with code 1.
 
 A tag `v<version>` also builds the image `ghcr.io/enrichlayer/mcp:<version>`. To build and run it locally:
 

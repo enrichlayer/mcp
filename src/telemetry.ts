@@ -52,10 +52,14 @@ export interface TelemetryOptions {
   spanProcessors?: SpanProcessor[];
   /** How long shutdown waits for tool calls still running to end their spans. */
   toolCallDrainMs?: number;
+  /** How long shutdown waits for each OTLP provider to flush and close. */
+  otlpShutdownMs?: number;
 }
 
 /** Calls cut off by the HTTP drain end within this time once their requests are closed. */
-export const TOOL_CALL_DRAIN_MS = 5_000;
+export const TOOL_CALL_DRAIN_MS = 1_000;
+/** The trace and metric exporters flush in parallel within this time; each export call is held to it too. */
+export const OTLP_SHUTDOWN_MS = 2_000;
 
 export function traceSampleRate(value: string | undefined): number {
   const rate = value === undefined ? 0.1 : Number(value);
@@ -157,7 +161,8 @@ export function createTelemetry(options: TelemetryOptions = {}): HttpTelemetry &
   const resource = resourceFromAttributes({ [ATTR_SERVICE_NAME]: "enrichlayer-mcp-v3", [ATTR_SERVICE_VERSION]: VERSION });
   const metricEndpoint = env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT || env.OTEL_EXPORTER_OTLP_ENDPOINT;
   const readers = options.metricReaders ?? (metricEndpoint ? [new PeriodicExportingMetricReader({
-    exporter: new OTLPMetricExporter({ url: metricEndpoint }),
+    exporter: new OTLPMetricExporter({ url: metricEndpoint, timeoutMillis: OTLP_SHUTDOWN_MS }),
+    exportTimeoutMillis: OTLP_SHUTDOWN_MS,
   })] : []);
   const meterProvider = new MeterProvider({ resource, readers });
   const histogram = meterProvider.getMeter("enrichlayer-mcp-v3", VERSION).createHistogram("mcp.server.operation.duration", {
@@ -185,7 +190,8 @@ export function createTelemetry(options: TelemetryOptions = {}): HttpTelemetry &
       sampledOnly(new SentrySpanProcessor({ client })),
       new BatchSpanProcessor(options.traceExporter ?? new OTLPTraceExporter({
         url: env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT || env.OTEL_EXPORTER_OTLP_ENDPOINT,
-      })),
+        timeoutMillis: OTLP_SHUTDOWN_MS,
+      }), { exportTimeoutMillis: OTLP_SHUTDOWN_MS }),
       durationProcessor,
       ...options.spanProcessors ?? [],
     ],
@@ -291,11 +297,12 @@ export function createTelemetry(options: TelemetryOptions = {}): HttpTelemetry &
       };
     },
     async shutdown() {
+      const otlpShutdownMs = options.otlpShutdownMs ?? OTLP_SHUTDOWN_MS;
       await settleShutdown([{ name: "Open tool calls", run: () => withTimeout(() => Promise.all(openCalls), options.toolCallDrainMs ?? TOOL_CALL_DRAIN_MS) }]);
       await settleShutdown([{ name: "Fetch instrumentation", run: () => instrumentation.disable() }]);
       await settleShutdown([
-        { name: "OTLP trace exporter", run: () => provider.shutdown() },
-        { name: "OTLP metric exporter", run: () => meterProvider.shutdown() },
+        { name: "OTLP trace exporter", run: () => withTimeout(() => provider.shutdown(), otlpShutdownMs) },
+        { name: "OTLP metric exporter", run: () => withTimeout(() => meterProvider.shutdown(), otlpShutdownMs) },
       ]);
       await settleShutdown([{ name: "Trace context", run: () => contextManager.disable() }]);
     },

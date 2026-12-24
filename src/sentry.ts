@@ -11,6 +11,9 @@ export function isReportable(error: unknown): boolean {
   return !(error instanceof Error && error.name === "AbortError");
 }
 
+/** Sentry's share of the shutdown deadline in `http-shutdown.ts`. */
+export const SENTRY_FLUSH_MS = 1_000;
+
 export interface ErrorReporter {
   capture(error: unknown): void;
   flush(): Promise<boolean>;
@@ -43,6 +46,6 @@ export function initSentry(options: SentryOptions): ErrorReporter {
     capture: (error) => {
       Sentry.captureException(error);
     },
-    flush: () => Sentry.flush(2_000),
+    flush: () => Sentry.flush(SENTRY_FLUSH_MS),
   };
 }

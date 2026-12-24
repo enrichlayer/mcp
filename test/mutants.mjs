@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 const source = "src/telemetry.ts";
 const extensions = "src/telemetry-extensions.ts";
+const tracing = "src/tracing.ts";
 const parent = [source,
   "const root = ROOT_CONTEXT.setValue(RECORD, record);",
   "const root = traceContext.extract(ROOT_CONTEXT, Object.fromEntries(Object.entries(meta).filter((entry): entry is [string, string] => typeof entry[1] === 'string')), getter).setValue(RECORD, record);",
@@ -24,7 +25,7 @@ export const mutants = [
   ] },
   { name: "AC8 unsampled calls dropped", test: "AC8: rate zero records three", edits: [[source, "? { ...result, decision: SamplingDecision.RECORD } : result;", "? { ...result, decision: SamplingDecision.NOT_RECORD } : result;"]] },
   { name: "AC9 eager stdio import", file: "test/telemetry-loading.test.mjs", test: "AC9: importing the stdio entry", edits: [["src/index.ts", 'import { StdioServerTransport }', 'import "./telemetry.js";\nimport { StdioServerTransport }']] },
-  { name: "AC9 HTTP always enabled", file: "test/telemetry-loading.test.mjs", test: "AC9: HTTP entry without an endpoint", edits: [["src/http.ts", "const telemetry = process.env.OTEL_EXPORTER_OTLP_ENDPOINT || process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "const telemetry = true"]] },
+  { name: "AC9 HTTP always enabled", file: "test/telemetry-loading.test.mjs", test: "AC9: HTTP entry without an endpoint", edits: [["src/tracing.ts", "  if (!tracingConfigured(env)) return undefined;\n", ""]] },
   { name: "Metric extra label", test: "Metric: one tool call records one seconds histogram", edits: [[source, "histogram.record(span.duration[0] + span.duration[1] / 1e9, labels, ROOT_CONTEXT);", "histogram.record(span.duration[0] + span.duration[1] / 1e9, { ...labels, client: 'other' }, ROOT_CONTEXT);"]] },
   { name: "Shutdown original rejection chain", file: "test/telemetry-shutdown.test.mjs", test: "Shutdown:", edits: [["src/http-shutdown.ts",
     `  return () => (stopping ??= (async () => {
@@ -74,8 +75,8 @@ export const mutants = [
     'import { StdioServerTransport }', 'await (await import("./telemetry-extensions.js")).loadExtraSpanProcessors();\nimport { StdioServerTransport }',
   ]] },
   { name: "HTTP loads extras without an endpoint", file: "test/telemetry-extensions-loading.test.mjs", test: "Extra modules loading: the HTTP entry without an endpoint", edits: [["src/http.ts",
-    "const telemetry = process.env.OTEL_EXPORTER_OTLP_ENDPOINT || process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
-    'await (await import("./telemetry-extensions.js")).loadExtraSpanProcessors();\n  const telemetry = process.env.OTEL_EXPORTER_OTLP_ENDPOINT || process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT',
+    "const tracing = await loadTelemetry();",
+    'await (await import("./telemetry-extensions.js")).loadExtraSpanProcessors();\n  const tracing = await loadTelemetry();',
   ]] },
   { name: "Async callback rejection unhandled", file: "test/telemetry-extensions.test.mjs", test: "Extra modules: a thenable returned by any span callback", edits: [[extensions,
     '      if (typeof (result as PromiseLike<unknown> | undefined)?.then === "function") Promise.resolve(result).catch(report);\n', "",
@@ -97,6 +98,22 @@ export const mutants = [
   ]] },
   { name: "Open call drain unbounded", file: "test/telemetry-extensions.test.mjs", test: "Extra modules: shutdown waits for a stuck call", edits: [[source,
     "options.toolCallDrainMs ?? TOOL_CALL_DRAIN_MS", "10_000",
+  ]] },
+  { name: "Shutdown deadline does not exit", file: "test/shutdown-budget.test.mjs", test: "Budget: a stuck Sentry flush", edits: [["src/http-shutdown.ts",
+    "      console.error(`Shutdown did not finish within ${options.deadlineMs ?? SHUTDOWN_DEADLINE_MS} ms; exiting.`);\n      exitOnce(1);\n",
+    "      console.error(`Shutdown did not finish within ${options.deadlineMs ?? SHUTDOWN_DEADLINE_MS} ms; exiting.`);\n",
+  ]] },
+  { name: "Missing tracing packages stop the start-up", file: "test/tracing.test.mjs", test: "Tracing packages missing:", edits: [[tracing,
+    "    warn(TRACING_UNAVAILABLE);\n    return undefined;\n", "    throw error;\n",
+  ]] },
+  { name: "Tracing loaded without configuration", file: "test/tracing.test.mjs", test: "Tracing not configured:", edits: [[tracing,
+    "  if (!tracingConfigured(env)) return undefined;\n", "",
+  ]] },
+  { name: "Every tracing load failure swallowed", file: "test/tracing.test.mjs", test: "Tracing load failures other than missing packages", edits: [[tracing,
+    "    if (!isModuleNotFound(error)) throw error;\n", "",
+  ]] },
+  { name: "Missing-packages warning repeated", file: "test/tracing.test.mjs", test: "Tracing packages missing:", edits: [[tracing,
+    "    warn(TRACING_UNAVAILABLE);\n", "    warn(TRACING_UNAVAILABLE);\n    warn(TRACING_UNAVAILABLE);\n",
   ]] },
 ];
 
