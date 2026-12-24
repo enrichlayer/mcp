@@ -49,11 +49,11 @@ const FRESHNESS = [
 const VERDICTS = "`valid`, `invalid`, `catchall`, `malformed` or another value";
 
 const SEARCH_PEOPLE = [
-  "Search people by filters and get a page of teasers: `personId`, first name, masked last name, location and current roles with their company.",
+  "Find professionals by role, company, location, skills and more, and get a page of teasers: `personId`, first name, masked last name, location and current roles with their company.",
   "A teaser is not a profile: to get the full profile, call get_person_profile with the `personId`.",
-  "A person's personal or work email comes from get_person_profile with the `personId` and `personalEmail` or `workEmail` set to \"include\"; that call is charged.",
+  "A personal or work email comes from get_person_profile with the `personId` and `personalEmail` or `workEmail` set to \"include\"; that call is charged.",
   "The search costs no credits, but every person returned uses one of the plan's free results (`freeResults` in the answer shows how many are left; when they are used up the call fails and says when they reset).",
-  "The number of search calls an account may make in a short time is low: ask for few results, do not spend calls on guesses, and when a call is refused for rate, wait before the next one.",
+  "An account may make few search calls in a short time: ask for few results, do not spend calls on guesses, and when a call is refused for rate, wait before the next one.",
   "This search is in beta and may change.",
 ].join(" ");
 
@@ -66,8 +66,9 @@ export const toolDefs: ToolDef[] = [
     path: "/v3/person",
     returns: "object",
     description: [
-      "Look up one person by exactly one identifier: `profile` (LinkedIn profile URL or username), `personId` (from search_people), `email`, `twitter`, `facebook` or `github`.",
-      "Phone numbers, personal emails and recent posts are left out unless requested.",
+      "Get a professional's work profile for sales, recruiting and market research: job history, education and, on request, skills and contact details.",
+      "Pass exactly one identifier: `personId` (from search_people), `email`, `profile` (LinkedIn profile URL or username), `github`, `twitter` or `facebook`.",
+      "Contact details are returned only when requested: work email, personal email and phone numbers (which can include mobile numbers). So are recent posts.",
       DATA_SOURCES,
       "Optional sections add data to the answer and to the cost of the call: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`.",
       SECTIONS,
@@ -87,7 +88,8 @@ export const toolDefs: ToolDef[] = [
     path: "/v3/company",
     returns: "object",
     description: [
-      "Look up a company by its LinkedIn company or showcase page URL (`url`).",
+      "Get a company's profile for sales, recruiting and market research: industry, size, locations and, on request, funding and acquisitions.",
+      "`url` must be its LinkedIn company or showcase page URL.",
       "Optional sections add data to the answer and to the cost of the call: `funding`, `exits`, `acquisitions`, `extra`, `activities`.",
       SECTIONS,
       FRESHNESS,

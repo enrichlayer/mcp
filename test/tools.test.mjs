@@ -58,7 +58,9 @@ test("the person tools say where to read about data sources, legal basis and opt
   const description = (name) => tools.find((tool) => tool.name === name).description;
   const links = "Data sources and legal basis: https://enrichlayer.com/privacy-policy. Opt-out: https://enrichlayer.com/trust-center.";
   for (const name of ["get_person_profile", "find_work_emails"]) assert.ok(description(name).includes(links), name);
-  assert.ok(description("get_person_profile").includes("Phone numbers, personal emails and recent posts are left out unless requested."));
+  assert.ok(description("get_person_profile").includes(
+    "Contact details are returned only when requested: work email, personal email and phone numbers (which can include mobile numbers). So are recent posts.",
+  ));
 });
 
 test("get_company_posts, whose pages are free, does not say that a page read with get_more is charged, as get_company_profile does", async (t) => {
