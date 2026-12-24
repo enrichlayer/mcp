@@ -70,3 +70,19 @@ for (const [options, contactInformation] of [
     assert.deepEqual(result.structuredContent.data, { fullName: "Jane Example", ...(contactInformation && { contactInformation }) });
   });
 }
+
+for (const [options, expected] of [
+  [["workEmail", "personalEmail"], ["jane@example.com", "jane@gmail.example", "jane@unclassified.example"]],
+  [["workEmail"], ["jane@example.com"]],
+  [["personalEmail"], ["jane@gmail.example"]],
+]) {
+  const isBoth = options.length === 2;
+  test(`an email the API did not classify is ${isBoth ? "kept" : "dropped"} when ${options.join(" and ")} ${isBoth ? "are" : "is"} asked for`, async (t) => {
+    const emails = [WORK, PERSONAL, { email: "jane@unclassified.example", type: null }];
+    const { client } = await setup(t, { fullName: "Jane Example", contactInformation: { emails } });
+
+    const result = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane", ...include(...options) } });
+
+    assert.deepEqual(result.structuredContent.data.contactInformation.emails.map(({ email }) => email), expected);
+  });
+}
