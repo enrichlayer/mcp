@@ -1,7 +1,7 @@
 import { MAX_INPUT_CHARS, PAGE_BYTES } from "../config.js";
 import { CUT_OFF_ADVICE, SUPPORT_EMAIL } from "../errors.js";
 import { KIND_PATHS, type Kind } from "../fit/cursor.js";
-import { v3BodyShapes, v3Params, type BodyShape, type V3Path } from "../generated/v3-params.js";
+import { v3BodyShapes, v3Defaults, v3Params, type BodyShape, type V3Path } from "../generated/v3-params.js";
 import { NOT_HERE_ADVICE, V2_POINTER } from "../instructions.js";
 import { V2_TOOLS } from "./v2-tools.js";
 
@@ -51,10 +51,13 @@ const VERDICTS = "`valid`, `invalid`, `catchall`, `malformed` or another value";
 const SEARCH_PEOPLE = [
   "Search people by filters and get a page of teasers: `personId`, first name, masked last name, location and current roles with their company.",
   "A teaser is not a profile: to get the full profile, call get_person_profile with the `personId`.",
+  "A person's personal or work email comes from get_person_profile with the `personId` and `personalEmail` or `workEmail` set to \"include\"; that call is charged.",
   "The search costs no credits, but every person returned uses one of the plan's free results (`freeResults` in the answer shows how many are left; when they are used up the call fails and says when they reset).",
   "The number of search calls an account may make in a short time is low: ask for few results, do not spend calls on guesses, and when a call is refused for rate, wait before the next one.",
   "This search is in beta and may change.",
 ].join(" ");
+
+const DATA_SOURCES = "Data sources and legal basis: https://enrichlayer.com/privacy-policy. Opt-out: https://enrichlayer.com/trust-center.";
 
 export const toolDefs: ToolDef[] = [
   {
@@ -64,6 +67,8 @@ export const toolDefs: ToolDef[] = [
     returns: "object",
     description: [
       "Look up one person by exactly one identifier: `profile` (LinkedIn profile URL or username), `personId` (from search_people), `email`, `twitter`, `facebook` or `github`.",
+      "Phone numbers, personal emails and recent posts are left out unless requested.",
+      DATA_SOURCES,
       "Optional sections add data to the answer and to the cost of the call: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`.",
       SECTIONS,
       "`personalEmail` and `workEmail` return only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: \"include\"`: if no entry in `contactInformation.emails` has `type: \"work\"`, no work email was found here, and find_work_emails with the person's name and company domain may still find candidates.",
@@ -96,8 +101,8 @@ export const toolDefs: ToolDef[] = [
     returns: "object",
     description: [
       "Read the archive of posts of a company page one page at a time, newest first with undated posts last: `posts` is the page, and `total` is the number of posts in the archive.",
-      "`url` is the same company or showcase page URL that get_company_profile takes; `page` counts from 1, and `pageSize` is from 1 to 100.",
-      `Pass \`pageSize\` 50 or less and move through the archive with \`page\`: an answer is never longer than ${LIMIT} bytes, and a page of 100 posts, the default, is usually longer, so its \`posts\` are left out of \`data\` and named in \`more\`.`,
+      `\`url\` is the same company or showcase page URL that get_company_profile takes; \`page\` counts from 1, and \`pageSize\` is from 1 to 100, and ${v3Defaults["/v3/company/posts"].pageSize} when left out.`,
+      `Pass \`pageSize\` 50 or less and move through the archive with \`page\`: an answer is never longer than ${LIMIT} bytes, and a page of 100 posts is usually longer, so its \`posts\` are left out of \`data\` and named in \`more\`.`,
       "Use get_more only when a page still did not fit.",
       "An archive can hold tens of thousands of posts, so ask only for the pages you need.",
       "Every page is free, and so is a page read with get_more: it repeats the same request.",
@@ -143,6 +148,7 @@ export const toolDefs: ToolDef[] = [
     description: [
       "Find work email candidates for a person at a company: pass `full_name`, or `first_name` and/or `last_name`, together with the company `domain`.",
       `Each candidate has a validation verdict in \`validity\` — ${VERDICTS}; only \`valid\` is confirmed deliverable. \`limit\` caps the number of candidates (1–10).`,
+      DATA_SOURCES,
       RESULT,
     ].join(" "),
     checkParams: (params) =>
@@ -158,6 +164,20 @@ export const toolDefs: ToolDef[] = [
     description: [
       `Check whether one email address is deliverable. \`emailStatus\` is the verdict — ${VERDICTS}; when the domain belongs to a known company, a company summary is attached.`,
       RESULT,
+    ].join(" "),
+    checkParams: (params) =>
+      typeof params.email === "string" && /^[^\s@]+@[^\s@]+$/.test(params.email) ? null : "`email` must be an email address, such as jane@example.com. Nothing was looked up or charged.",
+  },
+  {
+    name: "get_credit_balance",
+    title: "Get Credit Balance",
+    path: "/v3/credit-balance",
+    returns: "object",
+    description: [
+      "Get the number of credits the account has left, from top-ups and from its subscription.",
+      "The call is free and takes no parameters.",
+      "The balance can lag behind the latest calls by a few seconds to a few minutes, because credits are deducted in batches.",
+      "The result has the balance in `data.creditBalance`, the credits charged for the call, which is 0, in `creditCost` and the `requestId` to quote to support.",
     ].join(" "),
   },
 ];

@@ -1,8 +1,8 @@
 # Enrich Layer v3 MCP server
 
-An [MCP](https://modelcontextprotocol.io) server for the Enrich Layer v3 API on `api.enrichlayer.com`. It gives an AI agent nine tools: person and company profiles, people search, company posts, company search, company logos, work email search, email validation and the next pages of a long answer.
+An [MCP](https://modelcontextprotocol.io) server for the Enrich Layer v3 API on `api.enrichlayer.com`. It gives an AI agent ten tools: person and company profiles, people search, company posts, company search, company logos, work email search, email validation, the credit balance and the next pages of a long answer.
 
-The hosted server at `https://mcp.enrichlayer.com/v3/mcp` needs nothing installed: add the address to your client and sign in with your Enrich Layer account. You can also run the server on your own machine with an API key.
+The hosted server at `https://mcp.enrichlayer.com/mcp` needs nothing installed: add the address to your client and sign in with your Enrich Layer account. You can also run the server on your own machine with an API key.
 
 This is a separate server from the v2 one ([`@enrichlayer/mcp-server`](https://www.npmjs.com/package/@enrichlayer/mcp-server)), which keeps working as before.
 
@@ -22,38 +22,38 @@ This is a separate server from the v2 one ([`@enrichlayer/mcp-server`](https://w
 
 ### Hosted server
 
-Add `https://mcp.enrichlayer.com/v3/mcp` to your client as a remote MCP server named `enrichlayer-v3`. Your client sends you to the Enrich Layer sign-in page at `auth.enrichlayer.com`: sign in, choose the account to use and confirm the access. No API key is needed, and calls spend the chosen account's credits.
+Add `https://mcp.enrichlayer.com/mcp` to your client as a remote MCP server named `enrichlayer`. Your client sends you to the Enrich Layer sign-in page at `auth.enrichlayer.com`: sign in, choose the account to use and confirm the access. No API key is needed, and calls spend the chosen account's credits. The older address `https://mcp.enrichlayer.com/v3/mcp` serves the same tools.
 
-- **Claude Code:** `claude mcp add --scope user --transport http enrichlayer-v3 https://mcp.enrichlayer.com/v3/mcp`, then sign in with `/mcp` in Claude Code or `claude mcp login enrichlayer-v3` in your shell.
-- **Codex:** `codex mcp add enrichlayer-v3 --url https://mcp.enrichlayer.com/v3/mcp`, then sign in with `codex mcp login enrichlayer-v3`. Codex stops a tool call after 60 seconds by default: add `tool_timeout_sec = 310` under `[mcp_servers.enrichlayer-v3]` in `~/.codex/config.toml`.
-- **Cursor:** add `"enrichlayer-v3": { "url": "https://mcp.enrichlayer.com/v3/mcp" }` to `mcpServers` in `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project).
-- **Claude Desktop:** **Customize** → **Connectors** → **+ Add** → **Add custom connector**, then enter `enrichlayer-v3` as the name and the address above. On Team and Enterprise plans an owner adds the connector for the organization.
-- **VS Code:** `code --add-mcp '{"name":"enrichlayer-v3","type":"http","url":"https://mcp.enrichlayer.com/v3/mcp"}'`.
-- **Antigravity:** add `"enrichlayer-v3": { "serverUrl": "https://mcp.enrichlayer.com/v3/mcp", "timeoutSeconds": 310 }` to `mcpServers` in `~/.gemini/config/mcp_config.json` (`.agents/mcp_config.json` for one workspace). In the Antigravity app, sign in with **Authenticate** next to the server under **Customizations** → **Installed**.
-- **Windsurf:** add `"enrichlayer-v3": { "serverUrl": "https://mcp.enrichlayer.com/v3/mcp" }` to `mcpServers` in `~/.config/devin/mcp_config.json` on macOS and Linux, `%AppData%/devin/mcp_config.json` on Windows.
+- **Claude Code:** `claude mcp add --scope user --transport http enrichlayer https://mcp.enrichlayer.com/mcp`, then sign in with `/mcp` in Claude Code or `claude mcp login enrichlayer` in your shell.
+- **Codex:** `codex mcp add enrichlayer --url https://mcp.enrichlayer.com/mcp`, then sign in with `codex mcp login enrichlayer`. Codex stops a tool call after 60 seconds by default: add `tool_timeout_sec = 310` under `[mcp_servers.enrichlayer]` in `~/.codex/config.toml`.
+- **Cursor:** add `"enrichlayer": { "url": "https://mcp.enrichlayer.com/mcp" }` to `mcpServers` in `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project).
+- **Claude Desktop:** **Customize** → **Connectors** → **+ Add** → **Add custom connector**, then enter `enrichlayer` as the name and the address above. On Team and Enterprise plans an owner adds the connector for the organization.
+- **VS Code:** `code --add-mcp '{"name":"enrichlayer","type":"http","url":"https://mcp.enrichlayer.com/mcp"}'`.
+- **Antigravity:** add `"enrichlayer": { "serverUrl": "https://mcp.enrichlayer.com/mcp", "timeoutSeconds": 310 }` to `mcpServers` in `~/.gemini/config/mcp_config.json` (`.agents/mcp_config.json` for one workspace). In the Antigravity app, sign in with **Authenticate** next to the server under **Customizations** → **Installed**.
+- **Windsurf:** add `"enrichlayer": { "serverUrl": "https://mcp.enrichlayer.com/mcp" }` to `mcpServers` in `~/.config/devin/mcp_config.json` on macOS and Linux, `%AppData%/devin/mcp_config.json` on Windows.
 
 ### Local server with an API key
 
-Both servers are named `enrichlayer-v3`, so a client keeps one of them under that name: to move from the local server to the hosted one, remove the local entry first.
+Both servers are named `enrichlayer`, so a client keeps one of them under that name: to move from the local server to the hosted one, remove the local entry first.
 
 Most clients keep the key in their config file, so keep that file private. VS Code asks for the key instead and stores it for you.
 
 #### Claude Code
 
 ```bash
-claude mcp add --env ENRICHLAYER_API_KEY=<your API key> --transport stdio enrichlayer-v3 -- npx -y @enrichlayer/mcp-server-v3
+claude mcp add --env ENRICHLAYER_API_KEY=<your API key> --transport stdio enrichlayer -- npx -y @enrichlayer/mcp-server-v3
 ```
 
 #### Codex
 
 ```bash
-codex mcp add enrichlayer-v3 --env ENRICHLAYER_API_KEY=<your API key> -- npx -y @enrichlayer/mcp-server-v3
+codex mcp add enrichlayer --env ENRICHLAYER_API_KEY=<your API key> -- npx -y @enrichlayer/mcp-server-v3
 ```
 
 Codex stops a tool call after 60 seconds by default. Raise the limit in `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.enrichlayer-v3]
+[mcp_servers.enrichlayer]
 command = "npx"
 args = ["-y", "@enrichlayer/mcp-server-v3"]
 env = { ENRICHLAYER_API_KEY = "<your API key>" }
@@ -62,7 +62,7 @@ tool_timeout_sec = 310
 
 #### Cursor
 
-[![Add Enrich Layer v3 to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=enrichlayer-v3&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBlbnJpY2hsYXllci9tY3Atc2VydmVyLXYzIl0sImVudiI6eyJFTlJJQ0hMQVlFUl9BUElfS0VZIjoiPHlvdXIgQVBJIGtleT4ifX0%3D)
+[![Add Enrich Layer v3 to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=enrichlayer&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBlbnJpY2hsYXllci9tY3Atc2VydmVyLXYzIl0sImVudiI6eyJFTlJJQ0hMQVlFUl9BUElfS0VZIjoiPHlvdXIgQVBJIGtleT4ifX0%3D)
 
 The button opens Cursor's install link (`cursor://anysphere.cursor-deeplink/mcp/install?...`). The link carries no key: after the server is added, replace `<your API key>` with your key in Cursor's MCP settings.
 
@@ -71,7 +71,7 @@ To add it by hand, put this block into `~/.cursor/mcp.json` (all projects) or `.
 ```json
 {
   "mcpServers": {
-    "enrichlayer-v3": {
+    "enrichlayer": {
       "command": "npx",
       "args": ["-y", "@enrichlayer/mcp-server-v3"],
       "env": { "ENRICHLAYER_API_KEY": "<your API key>" }
@@ -82,11 +82,11 @@ To add it by hand, put this block into `~/.cursor/mcp.json` (all projects) or `.
 
 #### Claude Desktop
 
-Edit `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows) and add the same `mcpServers` block as for Cursor. Quit and reopen Claude Desktop. Server logs are in `~/Library/Logs/Claude/mcp-server-enrichlayer-v3.log` on macOS.
+Edit `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows) and add the same `mcpServers` block as for Cursor. Quit and reopen Claude Desktop. Server logs are in `~/Library/Logs/Claude/mcp-server-enrichlayer.log` on macOS.
 
 #### VS Code
 
-[Install Enrich Layer v3 in VS Code](https://vscode.dev/redirect/mcp/install?name=enrichlayer-v3&inputs=%5B%7B%22type%22%3A%22promptString%22%2C%22id%22%3A%22enrichlayer-api-key%22%2C%22description%22%3A%22Enrich%20Layer%20API%20key%22%2C%22password%22%3Atrue%7D%5D&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40enrichlayer%2Fmcp-server-v3%22%5D%2C%22env%22%3A%7B%22ENRICHLAYER_API_KEY%22%3A%22%24%7Binput%3Aenrichlayer-api-key%7D%22%7D%7D)
+[Install Enrich Layer v3 in VS Code](https://vscode.dev/redirect/mcp/install?name=enrichlayer&inputs=%5B%7B%22type%22%3A%22promptString%22%2C%22id%22%3A%22enrichlayer-api-key%22%2C%22description%22%3A%22Enrich%20Layer%20API%20key%22%2C%22password%22%3Atrue%7D%5D&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40enrichlayer%2Fmcp-server-v3%22%5D%2C%22env%22%3A%7B%22ENRICHLAYER_API_KEY%22%3A%22%24%7Binput%3Aenrichlayer-api-key%7D%22%7D%7D)
 
 The link opens VS Code's install link (`vscode:mcp/install?...`). VS Code asks for the API key when the server first starts.
 
@@ -98,7 +98,7 @@ To add it by hand, put this into `.vscode/mcp.json` in the workspace, or into th
     { "type": "promptString", "id": "enrichlayer-api-key", "description": "Enrich Layer API key", "password": true }
   ],
   "servers": {
-    "enrichlayer-v3": {
+    "enrichlayer": {
       "type": "stdio",
       "command": "npx",
       "args": ["-y", "@enrichlayer/mcp-server-v3"],
@@ -115,7 +115,7 @@ Open the `…` menu of the agent panel → **MCP Servers** → **Manage MCP Serv
 ```json
 {
   "mcpServers": {
-    "enrichlayer-v3": {
+    "enrichlayer": {
       "command": "npx",
       "args": ["-y", "@enrichlayer/mcp-server-v3"],
       "env": { "ENRICHLAYER_API_KEY": "<your API key>" },
@@ -135,12 +135,13 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 | -- | -- | -- |
 | `get_person_profile` | `GET /v3/person` | One person by exactly one identifier: `profile` (LinkedIn URL or username), `personId` (from `search_people`), `email`, `twitter`, `facebook` or `github`. Optional sections: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`. |
 | `get_company_profile` | `GET /v3/company` | One company by its LinkedIn company or showcase page `url`. Optional sections: `funding`, `exits`, `acquisitions`, `extra`, `activities`. |
-| `get_company_posts` | `GET /v3/company/posts` | One page of the archive of posts of a company page (`url`), newest first: `page` counts from 1, `pageSize` is 1 to 100. Every page is free. Ask for `pageSize` 50 or less, so that the page fits in one answer; `get_company_profile` with `activities` returns the first 10 posts. |
+| `get_company_posts` | `GET /v3/company/posts` | One page of the archive of posts of a company page (`url`), newest first: `page` counts from 1, `pageSize` is 1 to 100 and 25 when left out. Every page is free. Ask for `pageSize` 50 or less, so that the page fits in one answer; `get_company_profile` with `activities` returns the first 10 posts. |
 | `search_companies` | `GET /v3/company/search` | Companies matching a name (`q`), up to 10. |
 | `search_people` | `POST /v3/person/search` | People by filters (`filters`, `exclude`, `pageSize` up to 25, `nextToken`): teasers with `personId`, first name, masked last name, location and current roles. Costs no credits; each person returned uses one of the plan's free results, and `pageSize: 0` returns only `totalCount`. A field that a filter does not take is refused before the call. Beta. |
 | `search_company_logos` | `GET /v3/company/logo` | Companies matching a name or domain (`q`), with logo URLs. |
 | `find_work_emails` | `GET /v3/email/prospect` | Work email candidates for `full_name`, or `first_name` and/or `last_name`, at a company `domain`. |
 | `validate_email` | `GET /v3/email/validate` | Whether one email address is deliverable. |
+| `get_credit_balance` | `GET /v3/credit-balance` | The credits the account has left (`creditBalance`). The call is free and takes no parameters; the balance can lag behind the latest calls by a few seconds to a few minutes. |
 | `get_more` | — | One page of a list left out of a long answer, by cursor; every page is a new, charged lookup. |
 
 The input schemas are generated from the published v3 OpenAPI spec, so parameter names and allowed values are the ones v3 accepts.
@@ -172,6 +173,15 @@ Example input:
 ### Server instructions
 
 When a client connects, the server sends instructions: what it covers, what it does not have, and six rules for using the tools. Answer a question about a specific company or person from a lookup here, not from general knowledge. People search costs no credits; pass a teaser's `personId` to `get_person_profile` only for people the user wants. Add an optional section only when asked for it. Start a live lookup only when asked for fresh data. Before more than five paid calls, say how many the task takes. Do not repeat a lookup with guessed inputs. A client that passes server instructions to its model needs no prompt of its own for this. The tool descriptions stay complete for clients that do not.
+
+## Data sources, legal basis and opt-out
+
+Enrich Layer returns professional and contact details of named people. This is where the data comes from and how to be removed.
+
+- **Where the data comes from.** Publicly accessible sources, such as business registries, regulatory filings, company websites, professional networking platforms, news articles and press releases. We may also license or otherwise acquire data from third-party data providers, data brokers and strategic partners.
+- **Legal basis.** Where we rely on legitimate interests as a lawful basis, such as providing B2B intelligence services to facilitate commerce or helping businesses identify and connect with relevant prospects, we balance these interests against the rights and freedoms of individuals, who typically have the right to object. See our [Privacy Policy](https://enrichlayer.com/privacy-policy).
+- **How a listed person opts out.** You can ask us to stop selling or sharing your personal data, or to delete it, with the [opt-out form in our Trust Center](https://enrichlayer.com/trust-center#data-portal) or by emailing [privacy@enrichlayer.com](mailto:privacy@enrichlayer.com).
+- **What is returned only on request.** Phone numbers, personal email addresses and a person’s recent posts are left out unless you ask for them.
 
 ## Coming from the v2 server
 
@@ -205,13 +215,14 @@ A dash means that v3 has no tool for it.
 | `enrich_job_count` | — |
 | `enrich_company_search` | `search_companies`, by name only |
 | `enrich_person_search` | `search_people` |
-| `enrich_credit_balance` | — |
+| `enrich_credit_balance` | `get_credit_balance` |
 
 ## What a call returns
 
 - `data` — the v3 answer, with fields that have no value (null, empty lists, empty objects, empty text) left out. For an optional section, a missing field means it found nothing or was not asked for.
 - `creditCost` — credits charged for the call, from the `X-EnrichLayer-Credit-Cost` header.
 - `requestId` — the `X-Request-Id` of the call; quote it to support.
+- `note` — only when there is something to add: the requested optional sections that returned nothing, or how to read the lists left out of a large answer.
 - `freeResults` — only for `search_people`: the free results the plan allows (`limit`), the ones left (`remaining`) and the seconds until they reset (`resetSeconds`).
 
 The result comes as MCP structured content and as the same JSON in a text block.
@@ -250,7 +261,7 @@ A call cut off before the answer arrives may still be charged. To get the copy t
 
 This section is for running the HTTP server yourself. To use the hosted server, see [Hosted server](#hosted-server).
 
-The server behind `https://mcp.enrichlayer.com/v3/mcp` is the `enrichlayer-mcp-v3-http` command of this package. It serves Streamable HTTP without sessions, so any instance can answer any request:
+The server behind `https://mcp.enrichlayer.com/mcp` is the `enrichlayer-mcp-v3-http` command of this package. It serves Streamable HTTP without sessions, so any instance can answer any request:
 
 | Path | What it does |
 | -- | -- |

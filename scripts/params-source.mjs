@@ -40,7 +40,7 @@ const BODY_MAXIMUMS = { "/v3/person/search": { pageSize: 25 } };
 export const BODY_DESCRIPTIONS = {
   "/v3/person/search": {
     filters:
-      'At least one field. Fields are ANDed; a list matches any of its values. Text fields (`firstName`, `lastName`, `headline`, `about`, `skills`, `industries`, `interests`, and `title`, `description`, `name` inside `currentRole`, `pastRole`, `education`) take a Boolean expression: words, "quoted phrases" (a quoted phrase matches the whole value), parentheses, `OR`, `AND` (implied between words), `NOT` or `-` right before a word, for example `data engineer -intern`; operators need a space on each side. All fields inside `currentRole`, `pastRole` or `education` must hold for the same position or school. Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. `currentRole.company` takes `name`, `domain`, `profileUrl` and more; `pastRole.company` takes only `name` and `profileUrl`. To find who holds a role at a company, set `currentRole` with `title` and `company`.',
+      'At least one field. Fields are ANDed; a list matches any of its values. Text fields (`firstName`, `lastName`, `headline`, `about`, `skills`, `industries`, `interests`, and `title`, `description`, `name` inside `currentRole`, `pastRole`, `education`) take a Boolean expression: words, "quoted phrases" (a quoted phrase matches the whole value), parentheses, `OR`, `AND` (implied between words), `NOT` or `-` right before a word, for example `data engineer -intern`; operators need a space on each side. All fields inside `currentRole`, `pastRole` or `education` must hold for the same position or school. Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. `currentRole.company` takes `name`, `domain`, `profileUrl` and more; `pastRole.company` takes only `name` and `profileUrl`. To find who holds a role at a company, set `currentRole` with `title` and `company.name`: `company.domain` finds fewer people, sometimes none.',
     exclude:
       "Leaves people out; each list works on its own. Allowed: `personId` (teasers already seen), `location`, `languages`, `education.school.profileUrl`, `currentRole.company` (`profileUrl`, `domain`, `companyType`, `location`; no `title`, no `name`), `pastRole.company.profileUrl`. Not allowed here: `profileUrl`.",
     pageSize: "Results per page: default 10, at most 25. 0 returns only `totalCount`, the number of people who match.",
@@ -91,6 +91,12 @@ export function bodyShapes(spec) {
   return shapes;
 }
 
+// Where a tool sends its own default in place of the API's: a page of 100 posts, the API's default, does not fit in one answer.
+export const QUERY_DEFAULTS = { "/v3/company/posts": { pageSize: 25 } };
+
+// A sentence a tool adds to what the API says about a parameter.
+const QUERY_NOTES = { "/v3/person": { phoneNumber: "The numbers have no line type and may include mobile numbers." } };
+
 const SEVERAL_IDENTIFIERS_SENTENCE = /\s*If several identifiers are given[^.]*(?:\.|$)\s*/g;
 
 function zodFor(path, param) {
@@ -113,7 +119,8 @@ function zodFor(path, param) {
   if (!param.required) code += ".optional()";
   const text = param.description?.replace(SEVERAL_IDENTIFIERS_SENTENCE, " ").trim();
   const sentence = text && !/[.!?]$/.test(text) ? `${text}.` : text;
-  const description = [sentence, param.default !== undefined ? `Default: ${param.default}.` : undefined]
+  const fallback = QUERY_DEFAULTS[path]?.[param.name] ?? param.default;
+  const description = [sentence, QUERY_NOTES[path]?.[param.name], fallback !== undefined ? `Default: ${fallback}.` : undefined]
     .filter(Boolean)
     .join(" ");
   if (description) code += `.describe(${JSON.stringify(description)})`;
@@ -146,6 +153,9 @@ export function renderParams(spec) {
     ``,
     `// The names a request body may use, for refusing an unknown nested field before a call.`,
     `export const v3BodyShapes: Record<string, BodyShape> = ${JSON.stringify(bodyShapes(spec))};`,
+    ``,
+    `// What a tool sends for a parameter that was left out, where that is not the default of the API.`,
+    `export const v3Defaults: Record<string, Record<string, number>> = ${JSON.stringify(QUERY_DEFAULTS)};`,
     ``,
   ].join("\n");
 }
