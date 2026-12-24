@@ -382,7 +382,7 @@ test("a call of a missing tool on the hosted server gets the same answer on both
   assert.equal(legacy.isError, true);
   assert.equal(
     legacy.content[0].text,
-    "`enrich_credit_balance` is a tool of the Enrich Layer v2 server. This is the v3 server: use enrichlayer_credits_check instead. A tool list that still has this tool is out of date; reconnecting Enrich Layer in the MCP client loads the current one. Nothing was looked up or charged.",
+    "`enrich_credit_balance` is a tool of the Enrich Layer v2 server. This is the v3 server: use enrichlayer_credits_check instead. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
   );
   assert.deepEqual([modern.isError, modern.content], [legacy.isError, legacy.content]);
   assert.equal(lines.length, 0);

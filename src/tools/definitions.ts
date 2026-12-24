@@ -37,7 +37,7 @@ const MORE_IS_CHARGED = "Reading a page with enrichlayer_results_more is a new l
 
 const RESULT = `${RESULT_SHAPE} ${MORE_IS_CHARGED}`;
 
-const SECTIONS = "Each section adds data, and most add to the cost.";
+const SECTIONS = "Ask only for the sections you need: each one adds data, and most add to the cost.";
 
 const FRESHNESS = [
   "`maxAgeSeconds` is the oldest cached copy you accept (default 30 days, usually answered in seconds).",
@@ -52,7 +52,7 @@ const SEARCH_PEOPLE = [
   "For the full profile, call enrichlayer_people_profile_enrich with the `personId`.",
   "A personal or work email comes from enrichlayer_people_profile_enrich with the `personId` and `personalEmail` or `workEmail` set to \"include\"; that call is charged.",
   "The search costs no credits, but every person returned uses one of the plan's free results (`freeResults` in the answer shows how many are left; when they are used up the call fails and says when they reset).",
-  "An account may make few search calls in a short time; a call above that rate is refused, and works again after a wait.",
+  "An account may make few search calls in a short time: ask for few results, do not spend calls on guesses, and when a call is refused for rate, wait before the next one.",
   "This search is in beta and may change.",
 ].join(" ");
 
@@ -105,7 +105,7 @@ export const toolDefs: ToolDef[] = [
       `\`url\` is the same company or showcase page URL that enrichlayer_company_enrich takes; \`page\` counts from 1, and \`pageSize\` is from 1 to 100, and ${v3Defaults["/v3/company/posts"].pageSize} when left out.`,
       `Pass \`pageSize\` 50 or less and move through the archive with \`page\`: an answer is never longer than ${LIMIT} bytes, and a page of 100 posts is usually longer, so its \`posts\` are left out of \`data\` and named in \`more\`.`,
       "Use enrichlayer_results_more only when a page still did not fit.",
-      "An archive can hold tens of thousands of posts.",
+      "An archive can hold tens of thousands of posts, so ask only for the pages you need.",
       "Every page is free, and so is a page read with enrichlayer_results_more: it repeats the same request.",
       "The archive is served from storage only, with no live lookup, and `maxAgeSeconds` is not accepted; it keeps growing as new posts are added, so a page can shift between calls.",
       "A 404 means the company page is unknown to the archive; enrichlayer_company_enrich may still find that company.",
@@ -304,7 +304,7 @@ export function unknownNestedFields(path: V3Path, params: Record<string, unknown
 
 export const TOOL_NAMES = [...toolDefs.map((def) => def.name), moreToolDef.name];
 
-const STALE_TOOL_LIST = "A tool list that still has this tool is out of date; reconnecting Enrich Layer in the MCP client loads the current one.";
+const STALE_TOOL_LIST = "If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client.";
 
 export function missingTool(name: string): string {
   if (!Object.hasOwn(V2_TOOLS, name))

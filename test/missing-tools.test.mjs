@@ -21,7 +21,7 @@ test("a call of a v2 tool that v3 has no tool for says so, before the API is cal
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "`enrich_job_search` is a tool of the Enrich Layer v2 server. This is the v3 server, and it has no tool that does the same. A tool list that still has this tool is out of date; reconnecting Enrich Layer in the MCP client loads the current one. Nothing was looked up or charged.",
+    "`enrich_job_search` is a tool of the Enrich Layer v2 server. This is the v3 server, and it has no tool that does the same. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
   );
   assert.equal(api.requests.length, 0);
 });
@@ -34,7 +34,7 @@ test("a call of a v2 tool that a v3 tool replaces names that tool", async (t) =>
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "`enrich_work_email` is a tool of the Enrich Layer v2 server. This is the v3 server: use enrichlayer_people_profile_enrich with `workEmail: \"include\"` instead. A tool list that still has this tool is out of date; reconnecting Enrich Layer in the MCP client loads the current one. Nothing was looked up or charged.",
+    "`enrich_work_email` is a tool of the Enrich Layer v2 server. This is the v3 server: use enrichlayer_people_profile_enrich with `workEmail: \"include\"` instead. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
   );
   assert.equal(api.requests.length, 0);
 });
@@ -47,7 +47,7 @@ test("a call of a v2 tool that enrichlayer_people_search replaces names that too
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "`enrich_role_lookup` is a tool of the Enrich Layer v2 server. This is the v3 server: use enrichlayer_people_search instead. A tool list that still has this tool is out of date; reconnecting Enrich Layer in the MCP client loads the current one. Nothing was looked up or charged.",
+    "`enrich_role_lookup` is a tool of the Enrich Layer v2 server. This is the v3 server: use enrichlayer_people_search instead. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
   );
   assert.equal(api.requests.length, 0);
 });
@@ -59,7 +59,7 @@ test("a call of a v2 tool that two v3 tools replace names both", async (t) => {
 
   assert.equal(
     result.content[0].text,
-    "`enrich_company_lookup` is a tool of the Enrich Layer v2 server. This is the v3 server: use enrichlayer_company_search or enrichlayer_company_logo_search instead. A tool list that still has this tool is out of date; reconnecting Enrich Layer in the MCP client loads the current one. Nothing was looked up or charged.",
+    "`enrich_company_lookup` is a tool of the Enrich Layer v2 server. This is the v3 server: use enrichlayer_company_search or enrichlayer_company_logo_search instead. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
   );
 });
 
