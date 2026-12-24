@@ -13,7 +13,7 @@ const SECRET = "test-secret-for-the-hosted-connector";
 const BASE_URL = "https://connector.example.com";
 const API_KEY = "test-key-from-token";
 const METADATA_URL = `${BASE_URL}/.well-known/oauth-protected-resource/v3/mcp`;
-const VALIDATE = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "enrichlayer_contact_validate", arguments: { email: "jane@example.com" } } };
+const VALIDATE = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "validate_email", arguments: { email: "jane@example.com" } } };
 
 function signToken(claims = {}, { secret = SECRET, issuer = BASE_URL, audience = BASE_URL, expiresAt = "1h" } = {}) {
   return new SignJWT({ api_key: API_KEY, scope: "api", ...claims })
@@ -87,14 +87,14 @@ test("a tool call through MCP sends the key from the token to the API and logs o
   await client.connect(new StreamableHTTPClientTransport(new URL(`${url}/v3/mcp`), { requestInit }));
   t.after(() => client.close());
 
-  const result = await client.callTool({ name: "enrichlayer_contact_validate", arguments: { email: "jane@example.com" } });
+  const result = await client.callTool({ name: "validate_email", arguments: { email: "jane@example.com" } });
 
   assert.deepEqual(result.structuredContent, { data: { emailStatus: "valid" }, creditCost: 1, requestId: "req-1" });
   assert.equal(api.requests[0].headers.authorization, `Bearer ${API_KEY}`);
   assert.match(api.requests[0].headers["user-agent"], /^enrichlayer-mcp-v3\/\d+\.\d+\.\d+ \(test-agent\/1\.0\)$/);
   assert.equal(lines.length, 1);
   const { ms, ...line } = JSON.parse(lines[0]);
-  assert.deepEqual(line, { tool: "enrichlayer_contact_validate", client: "test-agent/1.0", status: "ok", creditCost: 1, requestId: "req-1" });
+  assert.deepEqual(line, { tool: "validate_email", client: "test-agent/1.0", status: "ok", creditCost: 1, requestId: "req-1" });
   assert.equal(typeof ms, "number");
   assert.equal(lines[0].includes(API_KEY) || lines[0].includes(token), false);
 });
@@ -181,7 +181,7 @@ test("a tool call through /mcp reaches the API as through /v3/mcp, and both path
   const versioned = await connect("/v3/mcp");
   const root = await connect("/mcp");
 
-  const result = await root.callTool({ name: "enrichlayer_contact_validate", arguments: { email: "jane@example.com" } });
+  const result = await root.callTool({ name: "validate_email", arguments: { email: "jane@example.com" } });
   const rootTools = await root.listTools();
   const versionedTools = await versioned.listTools();
 
@@ -306,26 +306,26 @@ test("a failed call logs the API status, cost and request id", async (t) => {
   assert.equal(lastData(await response.text()).result.isError, true);
 
   const { ms, ...line } = JSON.parse(lines[0]);
-  assert.deepEqual(line, { tool: "enrichlayer_contact_validate", client: "TestAgent/1.0", status: 404, creditCost: 0, requestId: "req-3" });
+  assert.deepEqual(line, { tool: "validate_email", client: "TestAgent/1.0", status: 404, creditCost: 0, requestId: "req-3" });
   assert.equal(errors.length, 1);
 });
 
-test("a page read with enrichlayer_results_more logs one line as enrichlayer_results_more, without the cursor", async (t) => {
+test("a page read with get_more logs one line as get_more, without the cursor", async (t) => {
   const { lines, url } = await setup(t, (_, n) => ({ body: bigCompany(), headers: headers(1, `req-${n}`) }));
   const token = await signToken();
-  const profile = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "enrichlayer_company_enrich", arguments: { url: "https://www.linkedin.com/company/example-corp" } } };
+  const profile = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_company_profile", arguments: { url: "https://www.linkedin.com/company/example-corp" } } };
 
   const agent = { "user-agent": "TestAgent/1.0" };
 
   const first = lastData(await (await post(url, profile, { token, headers: agent })).text()).result.structuredContent;
   const cursor = first.more.affiliatedCompanies.cursor;
-  const more = { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "enrichlayer_results_more", arguments: { cursor } } };
+  const more = { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "get_more", arguments: { cursor } } };
   const page = lastData(await (await post(url, more, { token, headers: agent })).text()).result.structuredContent;
 
   assert.equal(page.path, "affiliatedCompanies");
   assert.equal(lines.length, 2);
   const { ms, ...line } = JSON.parse(lines[1]);
-  assert.deepEqual(line, { tool: "enrichlayer_results_more", client: "TestAgent/1.0", status: "ok", creditCost: 1, requestId: "req-2" });
+  assert.deepEqual(line, { tool: "get_more", client: "TestAgent/1.0", status: "ok", creditCost: 1, requestId: "req-2" });
   assert.equal(lines[1].includes(cursor), false);
 });
 
@@ -382,7 +382,7 @@ test("a call of a missing tool on the hosted server gets the same answer on both
   assert.equal(legacy.isError, true);
   assert.equal(
     legacy.content[0].text,
-    "`enrich_credit_balance` is a tool of the Enrich Layer v2 server. This is the v3 server: use enrichlayer_credits_check instead. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
+    "`enrich_credit_balance` is a tool of the Enrich Layer v2 server. This is the v3 server: use get_credit_balance instead. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
   );
   assert.deepEqual([modern.isError, modern.content], [legacy.isError, legacy.content]);
   assert.equal(lines.length, 0);

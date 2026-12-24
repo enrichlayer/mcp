@@ -59,7 +59,7 @@ function apiErrorMessage(error: V3ApiError, hosted: boolean, signedIn: boolean):
   if (error.status === 429 && isFreeResultsUsedUp(error)) {
     const seconds = error.retryAfterSeconds ?? error.freeResults?.resetSeconds ?? 0;
     const wait = seconds >= DAY_SECONDS ? `about ${Math.round(seconds / DAY_SECONDS)} days (${seconds} s)` : `${seconds} s`;
-    return `The plan's free search results are used up. They reset in ${wait}. Tell the user, and do not search again before then. enrichlayer_people_profile_enrich with a personId you already have still works and is charged as a profile lookup.`;
+    return `The plan's free search results are used up. They reset in ${wait}. Tell the user, and do not search again before then. get_person_profile with a personId you already have still works and is charged as a profile lookup.`;
   }
   if (error.status === 429) {
     const wait = error.retryAfterSeconds === null ? "Nothing was retried. Wait before the next call and do not repeat this one straight away." : `Wait ${error.retryAfterSeconds} s before the next call; a call made sooner is refused too.`;

@@ -19,13 +19,13 @@ test("events lose secrets by key name and by value", () => {
   const event = {
     message: "Calling with Bearer abc.def-123 and eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl",
     request: { headers: { authorization: "Bearer abc", "user-agent": "claude" } },
-    extra: { api_key: "secret-key", tool: "enrichlayer_contact_validate" },
+    extra: { api_key: "secret-key", tool: "validate_email" },
   };
 
   assert.deepEqual(scrub(event), {
     message: "Calling with [REDACTED] and [REDACTED]",
     request: { headers: { authorization: "[REDACTED]", "user-agent": "claude" } },
-    extra: { api_key: "[REDACTED]", tool: "enrichlayer_contact_validate" },
+    extra: { api_key: "[REDACTED]", tool: "validate_email" },
   });
 });
 

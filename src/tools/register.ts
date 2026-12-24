@@ -8,7 +8,6 @@ import { compact } from "../fit/compact.js";
 import { firstPage, isWithin, nextPage } from "../fit/pages.js";
 import { v3Defaults, v3Params } from "../generated/v3-params.js";
 import { answerTooLarge, INVALID_CURSOR, listGone, missingTool, moreToolDef, OUTDATED_CURSOR, pageTooLarge, SEARCH_PAGE_TOO_LARGE, TOOL_NAMES, tooLongInput, toolDefs, type ToolDef, unknownNestedFields, unknownParams } from "./definitions.js";
-import { withoutUnaskedContact } from "./person-contact.js";
 
 const moreEntry = z.object({
   items: z.number().int().optional(),
@@ -115,7 +114,7 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
             return isWithin(page, PAGE_BYTES) ? success(page) : failure(SEARCH_PAGE_TOO_LARGE);
           }
           const kind = kindOf(def.path);
-          const page = firstPage(kind === "p" ? withoutUnaskedContact(result, args) : result, { kind, args, budget: PAGE_BYTES });
+          const page = firstPage(result, { kind, args, budget: PAGE_BYTES });
           return isWithin(page, PAGE_BYTES) ? success(page) : failure(answerTooLarge(def.name, sectionsLeft(kind, args, page.data), result));
         });
       },
@@ -144,7 +143,7 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
           clientName: server.server.getClientVersion()?.name,
           tool: moreToolDef.name,
         });
-        const page = nextPage(cursor.t === "p" ? withoutUnaskedContact(result, cursor.a) : result, cursor, { budget: PAGE_BYTES });
+        const page = nextPage(result, cursor, { budget: PAGE_BYTES });
         if (!page) return failure(listGone(cursor.t, result.creditCost));
         return isWithin(page, PAGE_BYTES) ? success(page) : failure(pageTooLarge(cursor.t, page.nextCursor, result));
       });
