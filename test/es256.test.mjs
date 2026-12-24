@@ -23,7 +23,7 @@ const API_AUDIENCE = "urn:test:api";
 const CLIENT_ID = "mcp client+:%&";
 const CLIENT_SECRET = "generated secret+:%&";
 const TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
-const VALIDATE = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "validate_email", arguments: { email: "jane@example.com" } } };
+const VALIDATE = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "enrichlayer_contact_validate", arguments: { email: "jane@example.com" } } };
 
 const signingKeys = await generateKeyPair("ES256");
 const strangerKeys = await generateKeyPair("ES256");

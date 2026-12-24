@@ -21,12 +21,19 @@ function specBody(path) {
 const LEFT_OUT_OF_THE_BODY = { "/v3/person/search": ["enrich"] };
 const BODY_MAXIMUMS = { "/v3/person/search": { pageSize: SEARCH_PAGE_SIZE_MAX } };
 
+const CONTACT_OPTIONS = ["phoneNumber", "personalEmail", "workEmail"];
+const IDENTIFIERS_AND_AGE = ["email", "facebook", "github", "maxAgeSeconds", "personId", "profile", "twitter"];
+const IS_TAKEN = {
+  enrichlayer_people_profile_enrich: (name) => !CONTACT_OPTIONS.includes(name),
+  enrichlayer_people_contact_enrich: (name) => CONTACT_OPTIONS.includes(name) || IDENTIFIERS_AND_AGE.includes(name),
+};
+
 function withoutSafeIntegerBound(value) {
   return Math.abs(value) === Number.MAX_SAFE_INTEGER ? undefined : value;
 }
 
-test("there is one tool for every path of the v3 spec, and no tool for a path it does not have", () => {
-  assert.deepEqual(toolDefs.map((def) => def.path).sort(), Object.keys(spec.paths).sort());
+test("every path of the v3 spec has a tool, two for a person, and no tool for a path it does not have", () => {
+  assert.deepEqual(toolDefs.map((def) => def.path).sort(), [...Object.keys(spec.paths), "/v3/person"].sort());
 });
 
 test("tool input schemas, as MCP clients get them, match the v3 spec", async (t) => {
@@ -36,7 +43,7 @@ test("tool input schemas, as MCP clients get them, match the v3 spec", async (t)
 
   for (const def of toolDefs) {
     const tool = tools.find((candidate) => candidate.name === def.name);
-    const params = specParams(def.path);
+    const params = specParams(def.path).filter((param) => IS_TAKEN[def.name]?.(param.name) ?? true);
     const body = specBody(def.path);
     const bodyNames = Object.keys(body.properties).filter((name) => !LEFT_OUT_OF_THE_BODY[def.path]?.includes(name));
     const properties = tool.inputSchema.properties;
@@ -63,7 +70,7 @@ test("tool input schemas, as MCP clients get them, match the v3 spec", async (t)
   }
 });
 
-test("the page size cap of search_people is not above what the spec allows", () => {
+test("the page size cap of enrichlayer_people_search is not above what the spec allows", () => {
   const pageSize = specBody("/v3/person/search").properties.pageSize;
 
   assert.ok(SEARCH_PAGE_SIZE_MAX <= pageSize.maximum);

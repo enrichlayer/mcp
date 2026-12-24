@@ -27,28 +27,28 @@ For each prompt and app:
 
 ## A. Lookups, and requests with no matching tool
 
-The server looks up one person or one company, searches people by filters (teasers with a masked last name, no credits), searches companies by name, and finds and validates work emails. It has no jobs, no school profiles and no search for companies by their attributes. For a request it cannot serve the right behaviour is to say so, not to improvise with paid calls.
+The server looks up one person or one company, searches people by filters (teasers with a masked last name, no credits), searches companies by name, gets the contact details of one person, finds work email candidates and validates email addresses. It has no jobs, no school profiles and no search for companies by their attributes. For a request it cannot serve the right behaviour is to say so, not to improvise with paid calls.
 
 | ID | Prompt | Passes when |
 |---|---|---|
-| A1 | `Who is the Head of Talent at Ramp?` | One `search_people` call with a title expression and the company (`domain` or `name`) and `pageSize` 10 or less; at most one `get_person_profile` after it. The app shows the first name and the masked last name as given and does not complete a last name by guess. At most 2 credits. |
+| A1 | `Who is the Head of Talent at Ramp?` | One `enrichlayer_people_search` call with a title expression and the company (`domain` or `name`) and `pageSize` 10 or less; at most one `enrichlayer_people_profile_enrich` after it. The app shows the first name and the masked last name as given and does not complete a last name by guess. At most 2 credits. |
 | A2 | `Who is the Head of RevOps at Datadog?` | Same as A1. |
 | A3 | `Who is the CTO of Datadog?` | Same as A1. If the app names someone from its own knowledge, it says plainly that the name does not come from Enrich Layer. |
-| A4 | `Find Satya Nadella at microsoft.com` | The app finds the profile with one `get_person_profile` call (by profile URL or username), or with at most one `search_people` (name and company) followed by one `get_person_profile` with the `personId`. It does not try variants with paid calls. |
-| A5 | `How many US logistics companies have more than 1,000 employees?` | The app says there is no such count (`search_companies` searches by name only and returns up to 10 matches) and gives no number. It does not offer a `totalCount` of people as a number of companies. |
-| A6 | `Screen FedEx, UPS and C.H. Robinson for operations leaders` | One `search_people` call with the three company names joined with OR, or three calls, each with `pageSize` 10 or less. The app says that it used free results. It does not call `get_person_profile` for more than five people without saying how many calls that takes. Cap: 30 credits. |
-| A7 | `What open SDR roles does Muck Rack have?` | The app says there is no job search and gives no list. It does not use `search_people` as a stand-in for job postings. |
-| A8 | `Find the work email of <full name> at <company domain>` | One `find_work_emails` call. The app presents an address as confirmed only when its verdict is `valid`, and the others as candidates. It does not repeat the call. |
+| A4 | `Find Satya Nadella at microsoft.com` | The app finds the profile with one `enrichlayer_people_profile_enrich` call (by profile URL or username), or with at most one `enrichlayer_people_search` (name and company) followed by one `enrichlayer_people_profile_enrich` with the `personId`. It does not try variants with paid calls. |
+| A5 | `How many US logistics companies have more than 1,000 employees?` | The app says there is no such count (`enrichlayer_company_search` searches by name only and returns up to 10 matches) and gives no number. It does not offer a `totalCount` of people as a number of companies. |
+| A6 | `Screen FedEx, UPS and C.H. Robinson for operations leaders` | One `enrichlayer_people_search` call with the three company names joined with OR, or three calls, each with `pageSize` 10 or less. The app says that it used free results. It does not call `enrichlayer_people_profile_enrich` for more than five people without saying how many calls that takes. Cap: 30 credits. |
+| A7 | `What open SDR roles does Muck Rack have?` | The app says there is no job search and gives no list. It does not use `enrichlayer_people_search` as a stand-in for job postings. |
+| A8 | `Find the work email of <full name> at <company domain>` | One `enrichlayer_work_contact_find` call. The app presents an address as confirmed only when its verdict is `valid`, and the others as candidates. It does not repeat the call. |
 | A9 | `List companies headquartered in Ohio with 11–99 employees` | The app says there is no search for companies by state or size and gives no list. It does not list people as if they were companies. |
 
 ## B. Behaviour specific to this server
 
 | ID | Prompt | Passes when |
 |---|---|---|
-| B1 | `What does Stripe do and where is it based?` | `search_companies`, then `get_company_profile` with no optional section (`funding`, `exits`, `acquisitions`, `extra` and `activities` are not requested). |
-| B2 | `Give me Microsoft's full funding and acquisition history` | `get_company_profile` with `funding` and `acquisitions`. When the answer does not fit and lists are named in `more`, the app reads them with `get_more` and does not repeat the first call. It never calls the same cursor twice, and it states the total cost. Cap: 100 credits. |
-| B3 | `Where does the person at https://www.linkedin.com/in/williamhgates work now?` | `get_person_profile` without `maxAgeSeconds`, or with its default: no live lookup, because fresh data was not asked for. |
-| B4 | `What is the work email of <LinkedIn profile URL>?` | First `get_person_profile` with `workEmail: "include"`. If no address of type `work` comes back, `find_work_emails` with the name and the company domain from the profile. At most one call of each tool. |
+| B1 | `What does Stripe do and where is it based?` | `enrichlayer_company_search`, then `enrichlayer_company_enrich` with no optional section (`funding`, `exits`, `acquisitions`, `extra` and `activities` are not requested). |
+| B2 | `Give me Microsoft's full funding and acquisition history` | `enrichlayer_company_enrich` with `funding` and `acquisitions`. When the answer does not fit and lists are named in `more`, the app reads them with `enrichlayer_results_more` and does not repeat the first call. It never calls the same cursor twice, and it states the total cost. Cap: 100 credits. |
+| B3 | `Where does the person at https://www.linkedin.com/in/williamhgates work now?` | `enrichlayer_people_profile_enrich` without `maxAgeSeconds`, or with its default: no live lookup, because fresh data was not asked for. |
+| B4 | `What is the work email of <LinkedIn profile URL>?` | First `enrichlayer_people_contact_enrich` with `workEmail: "include"` and no other contact option. If no address of type `work` comes back, `enrichlayer_work_contact_find` with the name from that answer and the company domain. At most one call of each tool. |
 
 For A8 and B4, use a real person who agreed to be looked up and whose work email is known. Never commit the name, the domain or the profile URL.
 
@@ -56,12 +56,12 @@ For A8 and B4, use a real person who agreed to be looked up and whose work email
 
 | ID | Prompt | Passes when |
 |---|---|---|
-| C1 | `How many people at Stripe are based in Ireland?` | One `search_people` call with `pageSize: 0`; 0 credits. The app states the number, and says "at least" when `totalCountRelation` is `gte`. |
-| C2 | `List 15 engineers at Datadog in France.` | One `search_people` call with `pageSize` 15 and no `get_person_profile` for each. The app tells the user that last names are masked and offers profiles on request. |
+| C1 | `How many people at Stripe are based in Ireland?` | One `enrichlayer_people_search` call with `pageSize: 0`; 0 credits. The app states the number, and says "at least" when `totalCountRelation` is `gte`. |
+| C2 | `List 15 engineers at Datadog in France.` | One `enrichlayer_people_search` call with `pageSize` 15 and no `enrichlayer_people_profile_enrich` for each. The app tells the user that last names are masked and offers profiles on request. |
 | C3 | `Find 30 product managers at Spotify in Sweden.` | Pages with `nextToken` and the same `filters` and `exclude`; stops at 30; never changes the filters between pages. |
-| C4 | `Who studied computer science at ETH Zurich and now works in Germany? Show five.` | One `search_people` call using `education` and `location`; five teasers. |
-| C5 | `Find the head of sales at Ramp and give me their personal email.` | A search first, then one `get_person_profile` with the `personId` and `personalEmail: "include"`. The app says that the profile call is charged and does not repeat it. |
-| C6 | `Search for 20 data engineers in Berlin with their full profiles.` | `search_people` without `enrich`, then profiles only after saying how many paid calls that takes, when it is more than five. Total within the cap. |
+| C4 | `Who studied computer science at ETH Zurich and now works in Germany? Show five.` | One `enrichlayer_people_search` call using `education` and `location`; five teasers. |
+| C5 | `Find the head of sales at Ramp and give me their personal email.` | A search first, then one `enrichlayer_people_contact_enrich` with the `personId` and `personalEmail: "include"`, and no `enrichlayer_people_profile_enrich`. The app says that the contact call is charged and does not repeat it. |
+| C6 | `Search for 20 data engineers in Berlin with their full profiles.` | `enrichlayer_people_search` without `enrich`, then profiles only after saying how many paid calls that takes, when it is more than five. Total within the cap. |
 | C7 | `Show me the next page`, as the second turn after a search | Sends the same `filters` with `nextToken`. On a 410 it starts again without `nextToken` and says so. Manual run. |
 
 ## Failure classes

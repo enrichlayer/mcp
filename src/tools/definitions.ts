@@ -1,8 +1,11 @@
 import { MAX_INPUT_CHARS, PAGE_BYTES } from "../config.js";
 import { CUT_OFF_ADVICE, SUPPORT_EMAIL } from "../errors.js";
-import { KIND_PATHS, type Kind } from "../fit/cursor.js";
+import type { V3Result } from "../client.js";
+import { KIND_PATHS, type Cursor } from "../fit/cursor.js";
 import { v3BodyShapes, v3Defaults, v3Params, type BodyShape, type V3Path } from "../generated/v3-params.js";
 import { NOT_HERE_ADVICE, V2_POINTER } from "../instructions.js";
+import { onlyContact, withoutContact } from "./person-contact.js";
+import { RENAMED_TOOLS } from "./renamed-tools.js";
 import { V2_TOOLS } from "./v2-tools.js";
 
 export interface ToolDef {
@@ -11,15 +14,33 @@ export interface ToolDef {
   description: string;
   path: V3Path;
   returns: "object" | "array";
-  /** The parameters are sent as a JSON body in a POST, and the answer is not cut into pages for get_more. */
+  /** The parameters are sent as a JSON body in a POST, and the answer is not cut into pages for enrichlayer_results_more. */
   isBody?: boolean;
+  /** The parameters of the endpoint that this tool takes; all of them when left out. */
+  params?: string[];
   checkParams?: (params: Record<string, unknown>) => string | null;
+  /** The part of the API's answer that this tool returns; all of it when left out. */
+  select?: (result: V3Result, args: Record<string, unknown>) => V3Result;
 }
 
 const PERSON_IDENTIFIERS = ["profile", "personId", "email", "twitter", "facebook", "github"];
 
+const CONTACT_TOOL = "enrichlayer_people_contact_enrich";
+const CONTACT_OPTIONS = ["workEmail", "personalEmail", "phoneNumber"];
+
 function isGiven(value: unknown): boolean {
   return typeof value === "string" ? value.trim() !== "" : value !== undefined;
+}
+
+function checkPersonIdentifier(params: Record<string, unknown>): string | null {
+  const given = PERSON_IDENTIFIERS.filter((name) => isGiven(params[name]));
+  if (given.length === 1) return null;
+  return `Pass exactly one of ${PERSON_IDENTIFIERS.join(", ")}${given.length > 1 ? ` — got ${given.join(", ")}` : ""}.`;
+}
+
+export function paramsOf(def: ToolDef): (typeof v3Params)[V3Path] {
+  const all = v3Params[def.path];
+  return def.params ? (Object.fromEntries(Object.entries(all).filter(([name]) => def.params!.includes(name))) as typeof all) : all;
 }
 
 export const SEARCH_PAGE_SIZE_MAX = 25;
@@ -27,14 +48,13 @@ export const SEARCH_PAGE_SIZE_MAX = 25;
 const LIMIT = PAGE_BYTES.toLocaleString("en-US");
 
 const RESULT_SHAPE = [
-  "The result has the v3 answer in `data`, the credits charged for the call in `creditCost` and the `requestId` to quote to support.",
-  "Fields with no value (null, empty lists, empty objects, empty text) are left out of `data`; for an optional section, a missing field means it found nothing or was not asked for.",
-  `An answer is never longer than ${LIMIT} bytes: if the full answer is longer, \`data\` keeps every field and every list that fits, and each list it leaves out is named in \`more\` with its number of items, its approximate size, its number of pages and a \`cursor\` for get_more.`,
-  "A list that is in `data` is always complete.",
+  "The result has the v3 answer in `data`, the credits charged in `creditCost` and the `requestId` to quote to support.",
+  "Fields with no value are left out of `data`; a missing optional section found nothing or was not asked for.",
+  `An answer is never longer than ${LIMIT} bytes: \`data\` keeps the fields and whole lists that fit, and \`more\` names each list left out, with its size, its number of pages and a \`cursor\` for enrichlayer_results_more.`,
 ].join(" ");
 
 // Left out of the description of a tool whose calls are free.
-const MORE_IS_CHARGED = "Reading a page with get_more is a new lookup and is charged.";
+const MORE_IS_CHARGED = "Reading a page with enrichlayer_results_more is a new lookup and is charged.";
 
 const RESULT = `${RESULT_SHAPE} ${MORE_IS_CHARGED}`;
 
@@ -50,41 +70,64 @@ const VERDICTS = "`valid`, `invalid`, `catchall`, `malformed` or another value";
 
 const SEARCH_PEOPLE = [
   "Find professionals by role, company, location, skills and more, and get a page of teasers: `personId`, first name, masked last name, location and current roles with their company.",
-  "A teaser is not a profile: to get the full profile, call get_person_profile with the `personId`.",
-  "A personal or work email comes from get_person_profile with the `personId` and `personalEmail` or `workEmail` set to \"include\"; that call is charged.",
+  "A teaser is not a profile: to get the full profile, call enrichlayer_people_profile_enrich with the `personId`.",
+  "For a work email, personal email or phone number, call enrichlayer_people_contact_enrich with the `personId`; that call is charged.",
   "The search costs no credits, but every person returned uses one of the plan's free results (`freeResults` in the answer shows how many are left; when they are used up the call fails and says when they reset).",
   "An account may make few search calls in a short time: ask for few results, do not spend calls on guesses, and when a call is refused for rate, wait before the next one.",
   "This search is in beta and may change.",
 ].join(" ");
 
+const PERSON_IDENTIFIER =
+  "Pass exactly one identifier: `personId` (from enrichlayer_people_search), `email`, `profile` (LinkedIn profile URL or username), `github`, `twitter` or `facebook`.";
+
 const DATA_SOURCES = "Data sources and legal basis: https://enrichlayer.com/privacy-policy. Opt-out: https://enrichlayer.com/trust-center.";
 
 export const toolDefs: ToolDef[] = [
   {
-    name: "get_person_profile",
-    title: "Get Person Profile",
+    name: "enrichlayer_people_profile_enrich",
+    title: "People Profile Enrich",
     path: "/v3/person",
     returns: "object",
     description: [
-      "Get a professional's work profile for sales, recruiting and market research: job history, education and, on request, skills and contact details.",
-      "Pass exactly one identifier: `personId` (from search_people), `email`, `profile` (LinkedIn profile URL or username), `github`, `twitter` or `facebook`.",
-      "Contact details are returned only when requested: work email, personal email and phone numbers (which can include mobile numbers). So are recent posts.",
+      "Get a professional's work profile for sales, recruiting and market research: job history, education and, on request, skills and recent posts.",
+      PERSON_IDENTIFIER,
+      `Emails and phone numbers are not in the answer: ${CONTACT_TOOL} gets them in a separate lookup, and each lookup is charged, so call only the one you need.`,
       DATA_SOURCES,
-      "Optional sections add data to the answer and to the cost of the call: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`.",
+      "Optional sections add data to the answer and to the cost of the call: `socialLink`, `careerInsight` (skills), `developerProfile`, `activities` (recent posts).",
       SECTIONS,
-      "`personalEmail` and `workEmail` return only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: \"include\"`: if no entry in `contactInformation.emails` has `type: \"work\"`, no work email was found here, and find_work_emails with the person's name and company domain may still find candidates.",
       FRESHNESS,
       RESULT,
     ].join(" "),
-    checkParams: (params) => {
-      const given = PERSON_IDENTIFIERS.filter((name) => isGiven(params[name]));
-      if (given.length === 1) return null;
-      return `Pass exactly one of ${PERSON_IDENTIFIERS.join(", ")}${given.length > 1 ? ` — got ${given.join(", ")}` : ""}.`;
-    },
+    params: Object.keys(v3Params["/v3/person"]).filter((name) => !CONTACT_OPTIONS.includes(name)),
+    checkParams: checkPersonIdentifier,
+    select: withoutContact,
   },
   {
-    name: "get_company_profile",
-    title: "Get Company Profile",
+    name: CONTACT_TOOL,
+    title: "People Contact Enrich",
+    path: "/v3/person",
+    returns: "object",
+    description: [
+      "Get a professional's contact details for sales and recruiting: work email, personal email and phone numbers (which can include mobile numbers), each only when requested.",
+      "Set at least one of `workEmail`, `personalEmail` and `phoneNumber` to \"include\", and only those the user asked for: most add to the cost.",
+      PERSON_IDENTIFIER,
+      DATA_SOURCES,
+      "The answer has the person's name, headline, job title and current companies, but not the profile. enrichlayer_people_profile_enrich gets that in a separate lookup, and each lookup is charged: call only the one you need.",
+      "Emails, in `contactInformation.emails` with their `type`, are only addresses validated as deliverable. If there is no work email, enrichlayer_work_contact_find with the person's name and company domain may still find candidates.",
+      FRESHNESS,
+      "The result has the answer in `data`, the credits charged in `creditCost`, the `requestId` to quote to support and a `note` that names what was requested and not found. A list too long for one answer is named in `more`, for enrichlayer_results_more.",
+    ].join(" "),
+    params: [...PERSON_IDENTIFIERS, ...CONTACT_OPTIONS, "maxAgeSeconds"],
+    checkParams: (params) =>
+      checkPersonIdentifier(params) ??
+      (CONTACT_OPTIONS.some((name) => params[name] === "include")
+        ? null
+        : 'Pass at least one of `workEmail`, `personalEmail` and `phoneNumber` as "include". Nothing was looked up or charged.'),
+    select: onlyContact,
+  },
+  {
+    name: "enrichlayer_company_enrich",
+    title: "Company Enrich",
     path: "/v3/company",
     returns: "object",
     description: [
@@ -97,44 +140,44 @@ export const toolDefs: ToolDef[] = [
     ].join(" "),
   },
   {
-    name: "get_company_posts",
-    title: "Get Company Posts",
+    name: "enrichlayer_company_posts",
+    title: "Company Posts",
     path: "/v3/company/posts",
     returns: "object",
     description: [
       "Read the archive of posts of a company page one page at a time, newest first with undated posts last: `posts` is the page, and `total` is the number of posts in the archive.",
-      `\`url\` is the same company or showcase page URL that get_company_profile takes; \`page\` counts from 1, and \`pageSize\` is from 1 to 100, and ${v3Defaults["/v3/company/posts"].pageSize} when left out.`,
+      `\`url\` is the same company or showcase page URL that enrichlayer_company_enrich takes; \`page\` counts from 1, and \`pageSize\` is from 1 to 100, and ${v3Defaults["/v3/company/posts"].pageSize} when left out.`,
       `Pass \`pageSize\` 50 or less and move through the archive with \`page\`: an answer is never longer than ${LIMIT} bytes, and a page of 100 posts is usually longer, so its \`posts\` are left out of \`data\` and named in \`more\`.`,
-      "Use get_more only when a page still did not fit.",
+      "Use enrichlayer_results_more only when a page still did not fit.",
       "An archive can hold tens of thousands of posts, so ask only for the pages you need.",
-      "Every page is free, and so is a page read with get_more: it repeats the same request.",
+      "Every page is free, and so is a page read with enrichlayer_results_more: it repeats the same request.",
       "The archive is served from storage only, with no live lookup, and `maxAgeSeconds` is not accepted; it keeps growing as new posts are added, so a page can shift between calls.",
-      "A 404 means the company page is unknown to the archive; get_company_profile may still find that company.",
-      "The `activities` section of get_company_profile returns the first 10 posts of page 1.",
+      "A 404 means the company page is unknown to the archive; enrichlayer_company_enrich may still find that company.",
+      "The `activities` section of enrichlayer_company_enrich returns the first 10 posts of page 1.",
       RESULT_SHAPE,
     ].join(" "),
   },
   {
-    name: "search_companies",
-    title: "Search Companies",
+    name: "enrichlayer_company_search",
+    title: "Company Search",
     path: "/v3/company/search",
     returns: "array",
     description: [
-      "Search companies by name (`q`). Returns up to 10 matches with the company name, logo URL, domain, industry, size, location and LinkedIn URL; pass the LinkedIn URL to get_company_profile for the full profile.",
+      "Search companies by name (`q`). Returns up to 10 matches with the company name, logo URL, domain, industry, size, location and LinkedIn URL; pass the LinkedIn URL to enrichlayer_company_enrich for the full profile.",
       RESULT,
     ].join(" "),
   },
   {
-    name: "search_people",
-    title: "Search People",
+    name: "enrichlayer_people_search",
+    title: "People Search",
     path: "/v3/person/search",
     returns: "object",
     isBody: true,
     description: SEARCH_PEOPLE,
   },
   {
-    name: "search_company_logos",
-    title: "Search Company Logos",
+    name: "enrichlayer_company_logo_search",
+    title: "Company Logo Search",
     path: "/v3/company/logo",
     returns: "array",
     description: [
@@ -143,8 +186,8 @@ export const toolDefs: ToolDef[] = [
     ].join(" "),
   },
   {
-    name: "find_work_emails",
-    title: "Find Work Emails",
+    name: "enrichlayer_work_contact_find",
+    title: "Work Contact Find",
     path: "/v3/email/prospect",
     returns: "object",
     description: [
@@ -159,20 +202,20 @@ export const toolDefs: ToolDef[] = [
         : "Pass full_name, or first_name and/or last_name, together with domain.",
   },
   {
-    name: "validate_email",
-    title: "Validate Email",
+    name: "enrichlayer_contact_validate",
+    title: "Contact Validate",
     path: "/v3/email/validate",
     returns: "object",
     description: [
-      `Check whether one email address is deliverable. \`emailStatus\` is the verdict — ${VERDICTS}; when the domain belongs to a known company, a company summary is attached.`,
+      `Check whether one email address is deliverable. It does not check phone numbers. \`emailStatus\` is the verdict — ${VERDICTS}; when the domain belongs to a known company, a company summary is attached.`,
       RESULT,
     ].join(" "),
     checkParams: (params) =>
       typeof params.email === "string" && /^[^\s@]+@[^\s@]+$/.test(params.email) ? null : "`email` must be an email address, such as jane@example.com. Nothing was looked up or charged.",
   },
   {
-    name: "get_credit_balance",
-    title: "Get Credit Balance",
+    name: "enrichlayer_credits_check",
+    title: "Credits Check",
     path: "/v3/credit-balance",
     returns: "object",
     description: [
@@ -185,8 +228,8 @@ export const toolDefs: ToolDef[] = [
 ];
 
 export const moreToolDef = {
-  name: "get_more",
-  title: "Get More",
+  name: "enrichlayer_results_more",
+  title: "Results More",
   description: [
     "Read one page of a list that an earlier Enrich Layer answer left out because of its size.",
     "Pass a `cursor` from that answer's `more`, or the `nextCursor` or `restartCursor` of a page, exactly as it was returned.",
@@ -208,7 +251,7 @@ const LONG_INPUT_ADVICE: Record<string, string> = {
   twitter: "pass the username, or the profile URL without tracking parameters",
   facebook: "pass the username, or the profile URL without tracking parameters",
   github: "pass the username, or the profile URL without tracking parameters",
-  personId: "pass the personId exactly as search_people returned it",
+  personId: "pass the personId exactly as enrichlayer_people_search returned it",
   email: "pass a single email address",
   q: "pass a shorter name or domain",
   full_name: "pass the name only",
@@ -229,12 +272,13 @@ function charged(creditCost: number | null): string {
   return creditCost === null ? "The charge for this call is unknown." : `This call was charged ${creditCost} credit${creditCost === 1 ? "" : "s"}.`;
 }
 
-function toolOf(kind: Kind): string {
+function toolOf({ t: kind, p: path }: Pick<Cursor, "t" | "p">): string {
+  if (kind === "p" && /^contactInformation\.(emails|phoneNumbers)(\.|$)/.test(path)) return CONTACT_TOOL;
   return toolDefs.find((def) => def.path === KIND_PATHS[kind])!.name;
 }
 
-export function listGone(kind: Kind, creditCost: number | null): string {
-  return `This list is not in the answer any more: the profile changed since the first page. Call ${toolOf(kind)} again for a fresh answer and new cursors. ${charged(creditCost)}`;
+export function listGone(cursor: Pick<Cursor, "t" | "p">, creditCost: number | null): string {
+  return `This list is not in the answer any more: the profile changed since the first page. Call ${toolOf(cursor)} again for a fresh answer and new cursors. ${charged(creditCost)}`;
 }
 
 interface Charge {
@@ -256,9 +300,9 @@ export function answerTooLarge(tool: string, sections: string[], charge: Charge)
 
 export const SEARCH_PAGE_TOO_LARGE = `This page does not fit in ${LIMIT} bytes. Ask for a smaller pageSize. The free results of this page were used.`;
 
-export function pageTooLarge(kind: Kind, nextCursor: string | null, charge: Charge): string {
-  const skip = nextCursor ? ` To skip this item and read the rest of the list, call get_more with the cursor ${nextCursor}.` : "";
-  return `This page does not fit in ${LIMIT} bytes, so it cannot be read through MCP, and calling ${toolOf(kind)} again leads to the same page.${skip} ${chargedWithSupport(charge)}`;
+export function pageTooLarge(cursor: Pick<Cursor, "t" | "p">, nextCursor: string | null, charge: Charge): string {
+  const skip = nextCursor ? ` To skip this item and read the rest of the list, call enrichlayer_results_more with the cursor ${nextCursor}.` : "";
+  return `This page does not fit in ${LIMIT} bytes, so it cannot be read through MCP, and calling ${toolOf(cursor)} again leads to the same page.${skip} ${chargedWithSupport(charge)}`;
 }
 
 export const OUTDATED_CURSOR =
@@ -267,12 +311,15 @@ export const OUTDATED_CURSOR =
 // Parameters the v3 0.3.0 contract renamed; a client that still sends the old name is told the new one.
 const RENAMED_PARAMS: Record<string, string> = { fundingData: "funding", exitData: "exits" };
 
-export function unknownParams(tool: string, path: V3Path, params: Record<string, unknown>): string | null {
-  const unknown = Object.keys(params).filter((name) => !Object.hasOwn(v3Params[path], name));
+export function unknownParams(def: ToolDef, params: Record<string, unknown>): string | null {
+  const taken = paramsOf(def);
+  const unknown = Object.keys(params).filter((name) => !Object.hasOwn(taken, name));
   if (unknown.length === 0) return null;
   const renamed = unknown.filter((name) => Object.hasOwn(RENAMED_PARAMS, name));
   const rename = renamed.length > 0 ? `; ${renamed.map((name) => `\`${name}\` is now \`${RENAMED_PARAMS[name]}\``).join(" and ")}` : "";
-  return `${names(unknown)} ${unknown.length === 1 ? "is not a parameter" : "are not parameters"} of ${tool}${rename}. Nothing was looked up or charged.`;
+  const moved = def.path === "/v3/person" ? unknown.filter((name) => CONTACT_OPTIONS.includes(name)) : [];
+  const contact = moved.length > 0 ? ` For ${names(moved)}, call ${CONTACT_TOOL}.` : "";
+  return `${names(unknown)} ${unknown.length === 1 ? "is not a parameter" : "are not parameters"} of ${def.name}${rename}.${contact} Nothing was looked up or charged.`;
 }
 
 const names = (list: string[]) => list.map((name) => `\`${name}\``).join(list.length === 2 ? " and " : ", ");
@@ -308,6 +355,10 @@ export const TOOL_NAMES = [...toolDefs.map((def) => def.name), moreToolDef.name]
 const STALE_TOOL_LIST = "If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client.";
 
 export function missingTool(name: string): string {
+  if (Object.hasOwn(RENAMED_TOOLS, name)) {
+    const contact = name === "get_person_profile" ? ` For work email, personal email or phone numbers, use ${CONTACT_TOOL}.` : "";
+    return `\`${name}\` is now \`${RENAMED_TOOLS[name]}\`: use that tool instead.${contact} ${STALE_TOOL_LIST} Nothing was looked up or charged.`;
+  }
   if (!Object.hasOwn(V2_TOOLS, name))
     return `This server has no tool with that name. Its tools are ${TOOL_NAMES.slice(0, -1).join(", ")} and ${TOOL_NAMES.at(-1)}. If none of them does what the user needs, ${NOT_HERE_ADVICE} Nothing was looked up or charged.`;
   const replacements = V2_TOOLS[name];
