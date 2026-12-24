@@ -58,7 +58,7 @@ test("the notes of the posts archive, whose pages are free, do not say that a pa
 
   assert.equal(
     first.note,
-    "Lists named in `more` are left out of `data` because of the answer's size. To read one, call enrichlayer_results_more with its `cursor`: every page is free, and the list takes about `pages` pages.",
+    "Lists named in `more` are left out of `data` because of the answer's size. To read one, call get_more with its `cursor`: every page is free, and the list takes about `pages` pages.",
   );
   assert.equal(
     shifted.note,

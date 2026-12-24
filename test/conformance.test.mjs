@@ -63,7 +63,7 @@ test("tool input schemas, as MCP clients get them, match the v3 spec", async (t)
   }
 });
 
-test("the page size cap of enrichlayer_people_search is not above what the spec allows", () => {
+test("the page size cap of search_people is not above what the spec allows", () => {
   const pageSize = specBody("/v3/person/search").properties.pageSize;
 
   assert.ok(SEARCH_PAGE_SIZE_MAX <= pageSize.maximum);

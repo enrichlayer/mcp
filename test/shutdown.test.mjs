@@ -40,13 +40,13 @@ function callTool(url, token, era) {
       accept: "application/json, text/event-stream",
       "mcp-protocol-version": era,
       authorization: `Bearer ${token}`,
-      ...(modern && { "mcp-method": "tools/call", "mcp-name": "enrichlayer_contact_validate" }),
+      ...(modern && { "mcp-method": "tools/call", "mcp-name": "validate_email" }),
     },
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
-      params: { name: "enrichlayer_contact_validate", arguments: { email: "jane@example.com" }, ...(modern && { _meta: meta }) },
+      params: { name: "validate_email", arguments: { email: "jane@example.com" }, ...(modern && { _meta: meta }) },
     }),
   });
 }

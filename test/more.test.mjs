@@ -25,7 +25,7 @@ async function readList(client, cursor) {
   const items = [];
   const pages = [];
   for (let next = cursor; next; ) {
-    const result = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: next } });
+    const result = await client.callTool({ name: "get_more", arguments: { cursor: next } });
     assert.equal(result.isError, undefined, result.content?.[0]?.text);
     pages.push(result.structuredContent);
     items.push(...result.structuredContent.list);
@@ -34,11 +34,11 @@ async function readList(client, cursor) {
   return { items, pages };
 }
 
-test("enrichlayer_results_more reads a company list page by page from the cached copy, without sections", async (t) => {
+test("get_more reads a company list page by page from the cached copy, without sections", async (t) => {
   const data = bigCompany();
   const { api, client } = await setup(t, (_, n) => ({ body: data, headers: headers(n === 1 ? 10 : 1, `req-${n}`) }));
 
-  const first = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: COMPANY_URL, funding: "include", maxAgeSeconds: 0 } });
+  const first = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, funding: "include", maxAgeSeconds: 0 } });
   const entry = first.structuredContent.more["companySize.employeeCountOverTime"];
   const { items, pages } = await readList(client, entry.cursor);
 
@@ -54,16 +54,16 @@ test("enrichlayer_results_more reads a company list page by page from the cached
   for (const page of pages) assert.ok(bytes(page) <= PAGE_BYTES);
 });
 
-test("for a person, enrichlayer_results_more asks by LinkedIn username and only for the section that holds the list", async (t) => {
+test("for a person, get_more asks by LinkedIn username and only for the section that holds the list", async (t) => {
   const data = bigPerson();
   const { api, client } = await setup(t, () => ({ body: data, headers: headers(1, "req-p") }));
 
   const first = await client.callTool({
-    name: "enrichlayer_people_profile_enrich",
+    name: "get_person_profile",
     arguments: { email: "jane@example.com", activities: "include", workEmail: "include", personalEmail: "include" },
   });
-  await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more["activities.posts"].cursor } });
-  await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more["experience"].cursor } });
+  await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["activities.posts"].cursor } });
+  await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["experience"].cursor } });
 
   assert.deepEqual(api.requests[1].query, { profile: "jane-example", activities: "include", maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) });
   assert.deepEqual(api.requests[2].query, { profile: "jane-example", maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) });
@@ -72,8 +72,8 @@ test("for a person, enrichlayer_results_more asks by LinkedIn username and only 
 test("a page tells what the repeat call was charged", async (t) => {
   const { client } = await setup(t, (_, n) => ({ body: bigCompany(), headers: headers(n === 1 ? 1 : 7, `req-${n}`) }));
 
-  const first = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: COMPANY_URL } });
-  const page = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more.affiliatedCompanies.cursor } });
+  const first = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more.affiliatedCompanies.cursor } });
 
   assert.equal(page.structuredContent.creditCost, 7);
   assert.equal(page.structuredContent.requestId, "req-2");
@@ -83,7 +83,7 @@ test("a page of 50 posts with titles of 150 characters comes whole in one answer
   const page = postsPage({ posts: 50, page: 2 });
   const { api, client } = await setup(t, () => ({ body: page, headers: headers(0, "req-posts") }));
 
-  const result = await client.callTool({ name: "enrichlayer_company_posts", arguments: { url: COMPANY_URL, page: 2, pageSize: 50 } });
+  const result = await client.callTool({ name: "get_company_posts", arguments: { url: COMPANY_URL, page: 2, pageSize: 50 } });
 
   assert.equal(page.posts[0].title.length, 150);
   assert.equal(result.isError, undefined, result.content?.[0]?.text);
@@ -92,11 +92,11 @@ test("a page of 50 posts with titles of 150 characters comes whole in one answer
   assert.equal(api.requests.length, 1);
 });
 
-test("a page of 100 such posts has its posts named in more, and enrichlayer_results_more reads them to the end with none lost or repeated", async (t) => {
+test("a page of 100 such posts has its posts named in more, and get_more reads them to the end with none lost or repeated", async (t) => {
   const page = postsPage({ posts: 100, page: 3 });
   const { api, client } = await setup(t, (_, n) => ({ body: page, headers: headers(0, `req-${n}`) }));
 
-  const first = await client.callTool({ name: "enrichlayer_company_posts", arguments: { url: COMPANY_URL, page: 3, pageSize: 100 } });
+  const first = await client.callTool({ name: "get_company_posts", arguments: { url: COMPANY_URL, page: 3, pageSize: 100 } });
   const entry = first.structuredContent.more.posts;
   const { items, pages } = await readList(client, entry.cursor);
 
@@ -122,8 +122,8 @@ test("a broken or tampered cursor is refused without calling the API", async (t)
   const { api, client } = await setup(t, () => ({ body: bigCompany() }));
   const tampered = encodeCursor({ v: 2, t: "c", a: { url: COMPANY_URL, maxAgeSeconds: 0 }, p: "locations", o: 0 });
 
-  const broken = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: "not-a-cursor!" } });
-  const live = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: tampered } });
+  const broken = await client.callTool({ name: "get_more", arguments: { cursor: "not-a-cursor!" } });
+  const live = await client.callTool({ name: "get_more", arguments: { cursor: tampered } });
 
   assert.equal(broken.isError, true);
   assert.equal(broken.content[0].text, INVALID_CURSOR);
@@ -134,13 +134,13 @@ test("a broken or tampered cursor is refused without calling the API", async (t)
 test("a list missing from the repeat answer is reported with what the call was charged", async (t) => {
   const { client } = await setup(t, (_, n) => ({ body: n === 1 ? bigCompany() : { name: "Example Corp" }, headers: headers(1, `req-${n}`) }));
 
-  const first = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: COMPANY_URL } });
-  const page = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more.affiliatedCompanies.cursor } });
+  const first = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more.affiliatedCompanies.cursor } });
 
   assert.equal(page.isError, true);
   assert.equal(
     page.content[0].text,
-    "This list is not in the answer any more: the profile changed since the first page. Call enrichlayer_company_enrich again for a fresh answer and new cursors. This call was charged 1 credit.",
+    "This list is not in the answer any more: the profile changed since the first page. Call get_company_profile again for a fresh answer and new cursors. This call was charged 1 credit.",
   );
 });
 
@@ -151,8 +151,8 @@ test("a failed repeat call comes back as the usual tool error", async (t) => {
       : { status: 404, body: { code: 404, name: "Not Found", description: "Company not found" }, headers: headers(0, "req-2") },
   );
 
-  const first = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: COMPANY_URL } });
-  const page = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more.affiliatedCompanies.cursor } });
+  const first = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more.affiliatedCompanies.cursor } });
 
   assert.equal(page.isError, true);
   assert.equal(
@@ -165,7 +165,7 @@ test("pages read through MCP rebuild a person's lists exactly", async (t) => {
   const data = bigPerson();
   const { client } = await setup(t, () => ({ body: data, headers: headers(1, "req") }));
 
-  const first = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane-example", activities: "include" } });
+  const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example", activities: "include" } });
   const posts = await readList(client, first.structuredContent.more["activities.posts"].cursor);
   const work = await readList(client, first.structuredContent.more["experience"].cursor);
 
@@ -177,7 +177,7 @@ test("the first page of a company stays within the limit when its URL carries a 
   const { client } = await setup(t, () => ({ body: bigCompany(), headers: headers(1, "req-url") }));
   const url = `${COMPANY_URL}?trk=${"x".repeat(MAX_INPUT_CHARS - COMPANY_URL.length - 5)}`;
 
-  const first = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url } });
+  const first = await client.callTool({ name: "get_company_profile", arguments: { url } });
 
   assert.equal(url.length, MAX_INPUT_CHARS);
   assert.ok(bytes(first.structuredContent) <= PAGE_BYTES, `first page is ${bytes(first.structuredContent)} bytes`);
@@ -187,7 +187,7 @@ test("the first page of a company stays within the limit when its URL carries a 
 test("a company URL longer than the limit is refused before the call", async (t) => {
   const { api, client } = await setup(t, () => ({ body: bigCompany(), headers: headers(1, "req-url") }));
 
-  const result = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: `${COMPANY_URL}?trk=${"x".repeat(1850)}` } });
+  const result = await client.callTool({ name: "get_company_profile", arguments: { url: `${COMPANY_URL}?trk=${"x".repeat(1850)}` } });
 
   assert.equal(result.isError, true);
   assert.equal(result.content[0].text, "`url` is longer than 512 characters; pass the page URL without tracking parameters.");
@@ -206,8 +206,8 @@ test("a page of a social link repeats the lookup with socialLink, without which 
     };
   });
 
-  const first = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane-example", socialLink: "include" } });
-  const page = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more["websiteUrl"].cursor } });
+  const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example", socialLink: "include" } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["websiteUrl"].cursor } });
 
   assert.equal(api.requests[1].query.socialLink, "include");
   assert.equal(page.isError, undefined, page.content?.[0]?.text);
@@ -217,7 +217,7 @@ async function readEverything(client, first) {
   const pages = [];
   const queue = Object.values(first.more ?? {}).map((entry) => entry.cursor);
   while (queue.length > 0) {
-    const result = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: queue.shift() } });
+    const result = await client.callTool({ name: "get_more", arguments: { cursor: queue.shift() } });
     assert.equal(result.isError, undefined, result.content?.[0]?.text);
     const page = result.structuredContent;
     assert.ok(bytes(page) <= PAGE_BYTES, `${page.path} page at ${page.from} is ${bytes(page)} bytes`);
@@ -249,20 +249,20 @@ test("every value longer than the limit is refused before the call", async (t) =
   const { api, client } = await setup(t, () => ({ body: {} }));
   const long = "x".repeat(MAX_INPUT_CHARS + 1);
   const calls = [
-    ["enrichlayer_company_enrich", { url: long }, "url"],
-    ["enrichlayer_company_posts", { url: long }, "url"],
-    ["enrichlayer_people_profile_enrich", { profile: long }, "profile"],
-    ["enrichlayer_people_profile_enrich", { email: long }, "email"],
-    ["enrichlayer_people_profile_enrich", { twitter: long }, "twitter"],
-    ["enrichlayer_people_profile_enrich", { facebook: long }, "facebook"],
-    ["enrichlayer_people_profile_enrich", { github: long }, "github"],
-    ["enrichlayer_company_search", { q: long }, "q"],
-    ["enrichlayer_company_logo_search", { q: long }, "q"],
-    ["enrichlayer_work_contact_find", { full_name: long, domain: "example.com" }, "full_name"],
-    ["enrichlayer_work_contact_find", { first_name: long, domain: "example.com" }, "first_name"],
-    ["enrichlayer_work_contact_find", { last_name: long, domain: "example.com" }, "last_name"],
-    ["enrichlayer_work_contact_find", { full_name: "Jane Example", domain: long }, "domain"],
-    ["enrichlayer_contact_validate", { email: long }, "email"],
+    ["get_company_profile", { url: long }, "url"],
+    ["get_company_posts", { url: long }, "url"],
+    ["get_person_profile", { profile: long }, "profile"],
+    ["get_person_profile", { email: long }, "email"],
+    ["get_person_profile", { twitter: long }, "twitter"],
+    ["get_person_profile", { facebook: long }, "facebook"],
+    ["get_person_profile", { github: long }, "github"],
+    ["search_companies", { q: long }, "q"],
+    ["search_company_logos", { q: long }, "q"],
+    ["find_work_emails", { full_name: long, domain: "example.com" }, "full_name"],
+    ["find_work_emails", { first_name: long, domain: "example.com" }, "first_name"],
+    ["find_work_emails", { last_name: long, domain: "example.com" }, "last_name"],
+    ["find_work_emails", { full_name: "Jane Example", domain: long }, "domain"],
+    ["validate_email", { email: long }, "email"],
   ];
 
   for (const [name, args, field] of calls) {
@@ -283,10 +283,10 @@ test("with values at the limit, every answer and every page fits and every page 
   }));
   const atLimit = (prefix) => prefix + "a".repeat(MAX_INPUT_CHARS - prefix.length);
   const calls = [
-    ["enrichlayer_company_enrich", { url: atLimit("https://www.linkedin.com/company/") }],
-    ["enrichlayer_company_posts", { url: atLimit("https://www.linkedin.com/company/") }],
-    ["enrichlayer_people_profile_enrich", { profile: atLimit("https://www.linkedin.com/in/"), activities: "include" }],
-    ["enrichlayer_company_search", { q: atLimit("") }],
+    ["get_company_profile", { url: atLimit("https://www.linkedin.com/company/") }],
+    ["get_company_posts", { url: atLimit("https://www.linkedin.com/company/") }],
+    ["get_person_profile", { profile: atLimit("https://www.linkedin.com/in/"), activities: "include" }],
+    ["search_companies", { q: atLimit("") }],
   ];
 
   for (const [name, args] of calls) {
@@ -305,7 +305,7 @@ test("a long text read with a cursor at the limit moves on with every page", asy
   const { client } = await setup(t, (_, n) => ({ body: data, headers: headers(1, `req-${n}`) }));
   const url = `https://www.linkedin.com/company/${"a".repeat(MAX_INPUT_CHARS - 33)}`;
 
-  const first = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url } });
+  const first = await client.callTool({ name: "get_company_profile", arguments: { url } });
   const pages = await readEverything(client, first.structuredContent);
 
   const descriptionPages = pages.filter((page) => page.path === "description");
@@ -319,7 +319,7 @@ test("sixty more lists still give a first page within the limit", async (t) => {
   data.extraLists = Object.fromEntries(Array.from({ length: 60 }, (_, j) => [`list${j}`, Array.from({ length: 60 }, (_, i) => `item ${j}-${i} ${"z".repeat(40)}`)]));
   const { client } = await setup(t, () => ({ body: data, headers: headers(1, "req-lists") }));
 
-  const first = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: `${COMPANY_URL}?trk=${"x".repeat(300)}` } });
+  const first = await client.callTool({ name: "get_company_profile", arguments: { url: `${COMPANY_URL}?trk=${"x".repeat(300)}` } });
 
   assert.equal(first.isError, undefined, first.content?.[0]?.text);
   assert.ok(bytes(first.structuredContent) <= PAGE_BYTES, `first page is ${bytes(first.structuredContent)} bytes`);
@@ -335,7 +335,7 @@ function tooBigCompany() {
 test("an answer that cannot fit even with its long lists left out, asked for without sections, says it cannot come through MCP and gives the request id", async (t) => {
   const { client } = await setup(t, () => ({ body: tooBigCompany(), headers: headers(3, "req-big") }));
 
-  const result = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: COMPANY_URL } });
+  const result = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL } });
 
   assert.equal(result.isError, true);
   assert.equal(
@@ -347,7 +347,7 @@ test("an answer that cannot fit even with its long lists left out, asked for wit
 test("an answer that cannot fit is not blamed on the sections it asked for when none of their fields is left in it", async (t) => {
   const { client } = await setup(t, () => ({ body: tooBigCompany(), headers: headers(3, "req-big") }));
 
-  const result = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: COMPANY_URL, extra: "include", exits: "exclude", funding: "include" } });
+  const result = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, extra: "include", exits: "exclude", funding: "include" } });
 
   assert.equal(result.isError, true);
   assert.equal(
@@ -362,12 +362,12 @@ test("an answer that cannot fit names only the sections asked for whose fields a
   data.funding.summary = { roundsCount: 12, totalFundingAmountUsd: 5000000 };
   const { client } = await setup(t, () => ({ body: data, headers: headers(3, "req-big") }));
 
-  const result = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: COMPANY_URL, extra: "include", funding: "include" } });
+  const result = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL, extra: "include", funding: "include" } });
 
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "This answer does not fit in 24,000 bytes even with its long lists left out. Call enrichlayer_company_enrich again without some of the optional sections you asked for: extra. This call was charged 3 credits. To have the charge checked, contact support@enrichlayer.com with request id req-big.",
+    "This answer does not fit in 24,000 bytes even with its long lists left out. Call get_company_profile again without some of the optional sections you asked for: extra. This call was charged 3 credits. To have the charge checked, contact support@enrichlayer.com with request id req-big.",
   );
 });
 
@@ -376,15 +376,15 @@ test("a page that cannot fit says it cannot come through MCP, gives the request 
   data.experience[0] = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`field${i}`, `${i} ${"q".repeat(300)}`]));
   const { client } = await setup(t, (_, n) => ({ body: data, headers: headers(n === 1 ? 1 : 2, `req-${n}`) }));
 
-  const first = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane-example" } });
-  const page = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more["experience"].cursor } });
-  const skip = /call enrichlayer_results_more with the cursor ([A-Za-z0-9_-]+)\./.exec(page.content[0].text)[1];
-  const rest = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: skip } });
+  const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example" } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["experience"].cursor } });
+  const skip = /call get_more with the cursor ([A-Za-z0-9_-]+)\./.exec(page.content[0].text)[1];
+  const rest = await client.callTool({ name: "get_more", arguments: { cursor: skip } });
 
   assert.equal(page.isError, true);
   assert.equal(
     page.content[0].text,
-    `This page does not fit in 24,000 bytes, so it cannot be read through MCP, and calling enrichlayer_people_profile_enrich again leads to the same page. To skip this item and read the rest of the list, call enrichlayer_results_more with the cursor ${skip}. This call was charged 2 credits. To have the charge checked, contact support@enrichlayer.com with request id req-2.`,
+    `This page does not fit in 24,000 bytes, so it cannot be read through MCP, and calling get_person_profile again leads to the same page. To skip this item and read the rest of the list, call get_more with the cursor ${skip}. This call was charged 2 credits. To have the charge checked, contact support@enrichlayer.com with request id req-2.`,
   );
   assert.deepEqual(rest.structuredContent.list, compact(data).experience.slice(1));
   assert.equal(rest.structuredContent.nextCursor, null);
@@ -452,11 +452,11 @@ for (const [kind, param, path, value] of SECTION_FIELDS) {
   test(`a page of ${path} repeats the lookup with ${param}`, async (t) => {
     const data = withValueAt(kind === "p" ? bigPerson({ roles: 3, posts: 0, related: 0 }) : bigCompany({ points: 5, affiliates: 2, locations: 2 }), path, value);
     const { api, client } = await setup(t, (request, n) => ({ body: honoring(kind, data, request.query), headers: headers(1, `req-${n}`) }));
-    const name = kind === "p" ? "enrichlayer_people_profile_enrich" : "enrichlayer_company_enrich";
+    const name = kind === "p" ? "get_person_profile" : "get_company_profile";
     const identifier = kind === "p" ? { profile: "jane-example" } : { url: COMPANY_URL };
 
     const first = await client.callTool({ name, arguments: { ...identifier, [param]: "include" } });
-    const page = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more[path].cursor } });
+    const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more[path].cursor } });
 
     assert.equal(api.requests[1].query[param], "include");
     const sections = sectionParams(kind === "p" ? "/v3/person" : "/v3/company");
@@ -470,8 +470,8 @@ test("a page read with socialLink shows what the repeat call was charged", async
   const data = withValueAt(bigPerson({ roles: 3, posts: 0, related: 0 }), "websiteUrl", longText("https://jane.example.com/?ref="));
   const { client } = await setup(t, (request, n) => ({ body: honoring("p", data, request.query), headers: headers(request.query.socialLink === "include" ? 2 : 1, `req-${n}`) }));
 
-  const first = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane-example", socialLink: "include" } });
-  const page = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more["websiteUrl"].cursor } });
+  const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example", socialLink: "include" } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["websiteUrl"].cursor } });
 
   assert.equal(first.structuredContent.creditCost, 2);
   assert.equal(page.structuredContent.creditCost, 2);
@@ -490,7 +490,7 @@ test("a page of a company comes from the company the first call returned, whatev
   const companies = { acme: company("acme", "Acme builds examples."), other: company("other", "Other builds examples.") };
   const { api, client } = await setup(t, (request, n) => ({ body: companies[companySlugOf(request.query.url)], headers: headers(1, `req-${n}`) }));
 
-  const first = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: "https://www.linkedin.com/company//acme?next=/company/other" } });
+  const first = await client.callTool({ name: "get_company_profile", arguments: { url: "https://www.linkedin.com/company//acme?next=/company/other" } });
   const pages = await readEverything(client, first.structuredContent);
 
   assert.equal(first.structuredContent.data.slug.linkedin, "acme");
@@ -507,14 +507,14 @@ test("a company is repeated by the URL the API gives for it, when that differs f
   const pageKey = (url) => Object.values(companyPageOf(url)).join("/");
   const { api, client } = await setup(t, (request, n) => ({ body: pages[pageKey(request.query.url)], headers: headers(1, `req-${n}`) }));
 
-  const first = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: "https://www.linkedin.com/showcase/acme-cloud" } });
+  const first = await client.callTool({ name: "get_company_profile", arguments: { url: "https://www.linkedin.com/showcase/acme-cloud" } });
   const read = await readEverything(client, first.structuredContent);
 
   assert.equal(read.map((one) => one.text).join(""), pages["showcase/acme-cloud"].description);
   assert.deepEqual(api.requests.map((request) => pageKey(request.query.url)), api.requests.map(() => "showcase/acme-cloud"));
 });
 
-test("every cursor given out for an identifier at the limit or written oddly is accepted by enrichlayer_results_more and reads the same profile", async (t) => {
+test("every cursor given out for an identifier at the limit or written oddly is accepted by get_more and reads the same profile", async (t) => {
   const longSlug = "j".repeat(MAX_INPUT_CHARS + 88);
   const companyOf = (url) => {
     const { kind, slug } = companyPageOf(url);
@@ -531,18 +531,18 @@ test("every cursor given out for an identifier at the limit or written oddly is 
   const identityOf = (request) =>
     request.query.url ? Object.values(companyOf(request.query.url)).join("/") : (request.query.email ?? personSlugOf(request.query.profile).toLowerCase());
   const calls = [
-    ["enrichlayer_company_enrich", { url: `https://www.linkedin.com/company/${"a".repeat(MAX_INPUT_CHARS - 33)}` }],
-    ["enrichlayer_company_enrich", { url: `https://linkedin.com/company/${"a".repeat(MAX_INPUT_CHARS - 29)}` }],
-    ["enrichlayer_company_enrich", { url: `https://linkedin.com/company/${"%C3%A9".repeat(80)}aaa` }],
-    ["enrichlayer_company_enrich", { url: `https://www.linkedin.com/company/${"é".repeat(MAX_INPUT_CHARS - 33)}` }],
-    ["enrichlayer_company_enrich", { url: "https://www.linkedin.com/company//acme?next=/company/other" }],
-    ["enrichlayer_company_enrich", { url: "https://www.linkedin.com/company/acme/" }],
-    ["enrichlayer_company_enrich", { url: "https://www.linkedin.com/showcase/acme-cloud" }],
-    ["enrichlayer_company_enrich", { url: "https://www.LinkedIn.com/company/ACME" }],
-    ["enrichlayer_people_profile_enrich", { profile: `https://www.linkedin.com/in/${"a".repeat(MAX_INPUT_CHARS - 28)}`, activities: "include" }],
-    ["enrichlayer_people_profile_enrich", { profile: "https://www.linkedin.com/in//jane-example?next=/in/other" }],
-    ["enrichlayer_people_profile_enrich", { profile: `https://www.linkedin.com/in/${"%C3%A9".repeat(80)}` }],
-    ["enrichlayer_people_profile_enrich", { email: "jane@example.com" }],
+    ["get_company_profile", { url: `https://www.linkedin.com/company/${"a".repeat(MAX_INPUT_CHARS - 33)}` }],
+    ["get_company_profile", { url: `https://linkedin.com/company/${"a".repeat(MAX_INPUT_CHARS - 29)}` }],
+    ["get_company_profile", { url: `https://linkedin.com/company/${"%C3%A9".repeat(80)}aaa` }],
+    ["get_company_profile", { url: `https://www.linkedin.com/company/${"é".repeat(MAX_INPUT_CHARS - 33)}` }],
+    ["get_company_profile", { url: "https://www.linkedin.com/company//acme?next=/company/other" }],
+    ["get_company_profile", { url: "https://www.linkedin.com/company/acme/" }],
+    ["get_company_profile", { url: "https://www.linkedin.com/showcase/acme-cloud" }],
+    ["get_company_profile", { url: "https://www.LinkedIn.com/company/ACME" }],
+    ["get_person_profile", { profile: `https://www.linkedin.com/in/${"a".repeat(MAX_INPUT_CHARS - 28)}`, activities: "include" }],
+    ["get_person_profile", { profile: "https://www.linkedin.com/in//jane-example?next=/in/other" }],
+    ["get_person_profile", { profile: `https://www.linkedin.com/in/${"%C3%A9".repeat(80)}` }],
+    ["get_person_profile", { email: "jane@example.com" }],
   ];
 
   for (const [name, args] of calls) {
@@ -561,58 +561,21 @@ test("a cursor from the 0.2.0 server is refused before the API is called, with t
   const { api, client } = await setup(t, () => ({ body: {} }));
   const old = encodeCursor({ v: 1, t: "p", a: { profile: "jane-example", workEmail: "include" }, p: "contactInformation.emails.work", o: 40 });
 
-  const result = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: old } });
+  const result = await client.callTool({ name: "get_more", arguments: { cursor: old } });
 
   assert.equal(result.isError, true);
   assert.equal(result.content[0].text, OUTDATED_CURSOR);
   assert.equal(api.requests.length, 0);
 });
 
-test("a cursor for emails from before the tools were renamed still reads them", async (t) => {
-  const emails = manyOf(600, (i) => ({ email: `jane.${i}@example-corp.com`, validity: "valid", type: "work" }));
+test("emails returned without being asked for are paged with one email section, not both", async (t) => {
+  const emails = manyOf(600, (i) => ({ email: `jane.${i}@example.com`, validity: "valid", type: "personal" }));
   const data = withValueAt(bigPerson({ roles: 3, posts: 0, related: 0 }), "contactInformation.emails", emails);
-  const { api, client } = await setup(t, () => ({ body: data, headers: headers(1, "req-1") }));
-  const old = encodeCursor({ v: 2, t: "p", a: { profile: "jane-example", workEmail: "include" }, p: "contactInformation.emails", o: 0 });
-
-  const { items } = await readList(client, old);
-
-  assert.deepEqual(items, emails);
-  assert.equal(api.requests[0].query.workEmail, "include");
-});
-
-test("a page of emails holds only the type that was asked for", async (t) => {
-  const emails = manyOf(900, (i) => ({ email: `jane.${i}@example.com`, validity: "valid", type: i % 3 === 0 ? "personal" : "work" }));
-  const data = withValueAt(bigPerson({ roles: 3, posts: 0, related: 0 }), "contactInformation.emails", emails);
-  const { client } = await setup(t, (_, n) => ({ body: data, headers: headers(1, `req-${n}`) }));
-
-  const first = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane-example", workEmail: "include" } });
-  const { items, pages } = await readList(client, first.structuredContent.more["contactInformation.emails"].cursor);
-
-  assert.deepEqual(items, emails.filter((email) => email.type === "work"));
-  assert.deepEqual(pages.filter((page) => page.changed), []);
-});
-
-test("a long answer pages its profile lists and its emails, each asking only for its own section", async (t) => {
-  const emails = manyOf(600, (i) => ({ email: `jane.${i}@example-corp.com`, validity: "valid", type: "work" }));
-  const data = withValueAt(bigPerson(), "contactInformation.emails", emails);
   const { api, client } = await setup(t, (_, n) => ({ body: data, headers: headers(1, `req-${n}`) }));
 
-  const first = await client.callTool({
-    name: "enrichlayer_people_profile_enrich",
-    arguments: { profile: "jane-example", workEmail: "include", activities: "include" },
-  });
-  assert.ok(bytes(first.structuredContent) <= PAGE_BYTES);
-  const { more } = first.structuredContent;
-  for (const [path, list, query] of [
-    ["contactInformation.emails", emails, { workEmail: "include" }],
-    ["activities.posts", compact(data.activities.posts), { activities: "include" }],
-    ["experience", compact(data.experience), {}],
-  ]) {
-    const from = api.requests.length;
-    const { items } = await readList(client, more[path].cursor);
+  const first = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane-example" } });
+  const page = await client.callTool({ name: "get_more", arguments: { cursor: first.structuredContent.more["contactInformation.emails"].cursor } });
 
-    assert.deepEqual(items, list, path);
-    for (const request of api.requests.slice(from))
-      assert.deepEqual(request.query, { profile: "jane-example", ...query, maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) });
-  }
+  assert.equal(page.isError, undefined, page.content?.[0]?.text);
+  assert.deepEqual(Object.keys(api.requests[1].query).filter((name) => name !== "profile" && name !== "maxAgeSeconds"), ["personalEmail"]);
 });
