@@ -314,7 +314,7 @@ npm run update-spec # refresh spec/v3-openapi.json from the published spec
 npm run gen:params  # regenerate src/generated/v3-params.ts from the spec copy
 ```
 
-CI checks the types and runs the tests on Node 20, 22 and 24, and fails when the published v3 spec differs from `spec/v3-openapi.json`.
+CI checks the types and runs the tests on Node 20, 22, 24 and 26, and fails when the published v3 spec differs from `spec/v3-openapi.json`.
 
 `server.json` describes the server for the official MCP registry. Its name, version and package must match `package.json`; a test checks this.
 
