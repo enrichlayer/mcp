@@ -1,5 +1,8 @@
 import { TokenExchangeError } from "./auth/exchange.js";
 import { V3ApiError, V3InterruptedError, V3NetworkError, V3TimeoutError, type CallV3 } from "./client.js";
+import { toolDefs } from "./tools/definitions.js";
+
+const toolByPath = new Map<string, string>(toolDefs.map((def) => [def.path, def.name]));
 
 export type LogWriter = (line: string) => void;
 
@@ -18,7 +21,7 @@ function failure(error: unknown): { status: number | string; creditCost: number 
 export function logCalls(callV3: CallV3, write: LogWriter, onError?: (error: unknown) => void): CallV3 {
   return async (request) => {
     const started = performance.now();
-    const entry = { tool: request.tool ?? request.path, client: request.clientName?.slice(0, 64) ?? null };
+    const entry = { tool: request.tool ?? toolByPath.get(request.path) ?? request.path, client: request.clientName?.slice(0, 64) ?? null };
     const elapsed = () => Math.round(performance.now() - started);
     try {
       const result = await callV3(request);

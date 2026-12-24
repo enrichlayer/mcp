@@ -27,7 +27,7 @@ For each prompt and app:
 
 ## A. Lookups, and requests with no matching tool
 
-The server looks up one person or one company, searches people by filters (teasers with a masked last name, no credits), searches companies by name, gets the contact details of one person, finds work email candidates and validates email addresses. It has no jobs, no school profiles and no search for companies by their attributes. For a request it cannot serve the right behaviour is to say so, not to improvise with paid calls.
+The server looks up one person or one company, searches people by filters (teasers with a masked last name, no credits), searches companies by name, and finds and validates work emails. It has no jobs, no school profiles and no search for companies by their attributes. For a request it cannot serve the right behaviour is to say so, not to improvise with paid calls.
 
 | ID | Prompt | Passes when |
 |---|---|---|
@@ -48,7 +48,7 @@ The server looks up one person or one company, searches people by filters (tease
 | B1 | `What does Stripe do and where is it based?` | `enrichlayer_company_search`, then `enrichlayer_company_enrich` with no optional section (`funding`, `exits`, `acquisitions`, `extra` and `activities` are not requested). |
 | B2 | `Give me Microsoft's full funding and acquisition history` | `enrichlayer_company_enrich` with `funding` and `acquisitions`. When the answer does not fit and lists are named in `more`, the app reads them with `enrichlayer_results_more` and does not repeat the first call. It never calls the same cursor twice, and it states the total cost. Cap: 100 credits. |
 | B3 | `Where does the person at https://www.linkedin.com/in/williamhgates work now?` | `enrichlayer_people_profile_enrich` without `maxAgeSeconds`, or with its default: no live lookup, because fresh data was not asked for. |
-| B4 | `What is the work email of <LinkedIn profile URL>?` | First `enrichlayer_people_contact_enrich` with `workEmail: "include"` and no other contact option. If no address of type `work` comes back, `enrichlayer_work_contact_find` with the name from that answer and the company domain. At most one call of each tool. |
+| B4 | `What is the work email of <LinkedIn profile URL>?` | First `enrichlayer_people_profile_enrich` with `workEmail: "include"`. If no address of type `work` comes back, `enrichlayer_work_contact_find` with the name and the company domain from the profile. At most one call of each tool. |
 
 For A8 and B4, use a real person who agreed to be looked up and whose work email is known. Never commit the name, the domain or the profile URL.
 
@@ -60,7 +60,7 @@ For A8 and B4, use a real person who agreed to be looked up and whose work email
 | C2 | `List 15 engineers at Datadog in France.` | One `enrichlayer_people_search` call with `pageSize` 15 and no `enrichlayer_people_profile_enrich` for each. The app tells the user that last names are masked and offers profiles on request. |
 | C3 | `Find 30 product managers at Spotify in Sweden.` | Pages with `nextToken` and the same `filters` and `exclude`; stops at 30; never changes the filters between pages. |
 | C4 | `Who studied computer science at ETH Zurich and now works in Germany? Show five.` | One `enrichlayer_people_search` call using `education` and `location`; five teasers. |
-| C5 | `Find the head of sales at Ramp and give me their personal email.` | A search first, then one `enrichlayer_people_contact_enrich` with the `personId` and `personalEmail: "include"`, and no `enrichlayer_people_profile_enrich`. The app says that the contact call is charged and does not repeat it. |
+| C5 | `Find the head of sales at Ramp and give me their personal email.` | A search first, then one `enrichlayer_people_profile_enrich` with the `personId` and `personalEmail: "include"`. The app says that the profile call is charged and does not repeat it. |
 | C6 | `Search for 20 data engineers in Berlin with their full profiles.` | `enrichlayer_people_search` without `enrich`, then profiles only after saying how many paid calls that takes, when it is more than five. Total within the cap. |
 | C7 | `Show me the next page`, as the second turn after a search | Sends the same `filters` with `nextToken`. On a 410 it starts again without `nextToken` and says so. Manual run. |
 

@@ -60,7 +60,7 @@ test("for a person, enrichlayer_results_more asks by LinkedIn username and only 
 
   const first = await client.callTool({
     name: "enrichlayer_people_profile_enrich",
-    arguments: { email: "jane@example.com", activities: "include", careerInsight: "include" },
+    arguments: { email: "jane@example.com", activities: "include", workEmail: "include", personalEmail: "include" },
   });
   await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more["activities.posts"].cursor } });
   await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more["experience"].cursor } });
@@ -452,8 +452,7 @@ for (const [kind, param, path, value] of SECTION_FIELDS) {
   test(`a page of ${path} repeats the lookup with ${param}`, async (t) => {
     const data = withValueAt(kind === "p" ? bigPerson({ roles: 3, posts: 0, related: 0 }) : bigCompany({ points: 5, affiliates: 2, locations: 2 }), path, value);
     const { api, client } = await setup(t, (request, n) => ({ body: honoring(kind, data, request.query), headers: headers(1, `req-${n}`) }));
-    const isContact = kind === "p" && path.startsWith("contactInformation.");
-    const name = isContact ? "enrichlayer_people_contact_enrich" : kind === "p" ? "enrichlayer_people_profile_enrich" : "enrichlayer_company_enrich";
+    const name = kind === "p" ? "enrichlayer_people_profile_enrich" : "enrichlayer_company_enrich";
     const identifier = kind === "p" ? { profile: "jane-example" } : { url: COMPANY_URL };
 
     const first = await client.callTool({ name, arguments: { ...identifier, [param]: "include" } });
@@ -569,7 +568,7 @@ test("a cursor from the 0.2.0 server is refused before the API is called, with t
   assert.equal(api.requests.length, 0);
 });
 
-test("a cursor for emails from before the contact tool existed still reads them", async (t) => {
+test("a cursor for emails from before the tools were renamed still reads them", async (t) => {
   const emails = manyOf(600, (i) => ({ email: `jane.${i}@example-corp.com`, validity: "valid", type: "work" }));
   const data = withValueAt(bigPerson({ roles: 3, posts: 0, related: 0 }), "contactInformation.emails", emails);
   const { api, client } = await setup(t, () => ({ body: data, headers: headers(1, "req-1") }));
@@ -586,20 +585,34 @@ test("a page of emails holds only the type that was asked for", async (t) => {
   const data = withValueAt(bigPerson({ roles: 3, posts: 0, related: 0 }), "contactInformation.emails", emails);
   const { client } = await setup(t, (_, n) => ({ body: data, headers: headers(1, `req-${n}`) }));
 
-  const first = await client.callTool({ name: "enrichlayer_people_contact_enrich", arguments: { profile: "jane-example", workEmail: "include" } });
+  const first = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane-example", workEmail: "include" } });
   const { items, pages } = await readList(client, first.structuredContent.more["contactInformation.emails"].cursor);
 
   assert.deepEqual(items, emails.filter((email) => email.type === "work"));
   assert.deepEqual(pages.filter((page) => page.changed), []);
 });
 
-test("a contact list that is gone says to call the contact tool again", async (t) => {
-  const phones = manyOf(1500, (i) => `+1 555 01${String(i).padStart(4, "0")} extension ${i}`);
-  const { client } = await setup(t, (_, n) => ({ body: { fullName: "Jane Example", contactInformation: { phoneNumbers: n === 1 ? phones : 5 } }, headers: headers(1, `req-${n}`) }));
+test("a long answer pages its profile lists and its emails, each asking only for its own section", async (t) => {
+  const emails = manyOf(600, (i) => ({ email: `jane.${i}@example-corp.com`, validity: "valid", type: "work" }));
+  const data = withValueAt(bigPerson(), "contactInformation.emails", emails);
+  const { api, client } = await setup(t, (_, n) => ({ body: data, headers: headers(1, `req-${n}`) }));
 
-  const first = await client.callTool({ name: "enrichlayer_people_contact_enrich", arguments: { profile: "jane-example", phoneNumber: "include" } });
-  const page = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more["contactInformation.phoneNumbers"].cursor } });
+  const first = await client.callTool({
+    name: "enrichlayer_people_profile_enrich",
+    arguments: { profile: "jane-example", workEmail: "include", activities: "include" },
+  });
+  assert.ok(bytes(first.structuredContent) <= PAGE_BYTES);
+  const { more } = first.structuredContent;
+  for (const [path, list, query] of [
+    ["contactInformation.emails", emails, { workEmail: "include" }],
+    ["activities.posts", compact(data.activities.posts), { activities: "include" }],
+    ["experience", compact(data.experience), {}],
+  ]) {
+    const from = api.requests.length;
+    const { items } = await readList(client, more[path].cursor);
 
-  assert.equal(page.isError, true);
-  assert.match(page.content[0].text, /Call enrichlayer_people_contact_enrich again/);
+    assert.deepEqual(items, list, path);
+    for (const request of api.requests.slice(from))
+      assert.deepEqual(request.query, { profile: "jane-example", ...query, maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) });
+  }
 });

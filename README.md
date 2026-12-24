@@ -1,6 +1,6 @@
 # Enrich Layer v3 MCP server
 
-An [MCP](https://modelcontextprotocol.io) server for the Enrich Layer v3 API on `api.enrichlayer.com`. It gives an AI agent eleven tools: person and company profiles, contact details of a person, people search, company posts, company search, company logos, work email search, email validation, the credit balance and the next pages of a long answer.
+An [MCP](https://modelcontextprotocol.io) server for the Enrich Layer v3 API on `api.enrichlayer.com`. It gives an AI agent ten tools: person and company profiles, people search, company posts, company search, company logos, work email search, email validation, the credit balance and the next pages of a long answer.
 
 The hosted server at `https://mcp.enrichlayer.com/mcp` needs nothing installed: add the address to your client and sign in with your Enrich Layer account. You can also run the server on your own machine with an API key.
 
@@ -133,8 +133,7 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 
 | Tool | v3 endpoint | What it does |
 | -- | -- | -- |
-| `enrichlayer_people_profile_enrich` | `GET /v3/person` | A professional's work profile for sales, recruiting and market research, by exactly one identifier: `personId` (from `enrichlayer_people_search`), `email`, `profile` (LinkedIn URL or username), `github`, `twitter` or `facebook`. Emails and phone numbers are not in the answer. Optional sections: `socialLink`, `careerInsight` (skills), `developerProfile`, `activities` (recent posts). |
-| `enrichlayer_people_contact_enrich` | `GET /v3/person` | A professional's contact details, by the same identifiers: `workEmail`, `personalEmail` and `phoneNumber` (which can include mobile numbers), each only when requested, with the name, headline, job title and current companies. A separate, charged lookup: call only the one of the two tools you need. |
+| `enrichlayer_people_profile_enrich` | `GET /v3/person` | A professional's work profile for sales, recruiting and market research, by exactly one identifier: `personId` (from `enrichlayer_people_search`), `email`, `profile` (LinkedIn URL or username), `github`, `twitter` or `facebook`. Contact details (work email, personal email and phone numbers, which can include mobile numbers) and recent posts are returned only when requested. Optional sections: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`. |
 | `enrichlayer_company_enrich` | `GET /v3/company` | A company's profile for sales, recruiting and market research, by its LinkedIn company or showcase page `url`. Optional sections: `funding`, `exits`, `acquisitions`, `extra`, `activities`. |
 | `enrichlayer_company_posts` | `GET /v3/company/posts` | One page of the archive of posts of a company page (`url`), newest first: `page` counts from 1, `pageSize` is 1 to 100 and 25 when left out. Every page is free. Ask for `pageSize` 50 or less, so that the page fits in one answer; `enrichlayer_company_enrich` with `activities` returns the first 10 posts. |
 | `enrichlayer_company_search` | `GET /v3/company/search` | Companies matching a name (`q`), up to 10. |
@@ -151,7 +150,7 @@ Ask only for the sections you need: each one adds data, and most add to the cost
 
 ### Email addresses
 
-- `enrichlayer_people_contact_enrich` with `personalEmail` or `workEmail` returns only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: "include"`; if no entry in `contactInformation.emails` has `type: "work"`, `enrichlayer_work_contact_find` with the person's name and company domain may still find candidates.
+- `enrichlayer_people_profile_enrich` with `personalEmail` or `workEmail` returns only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: "include"`; if no entry in `contactInformation.emails` has `type: "work"`, `enrichlayer_work_contact_find` with the person's name and company domain may still find candidates.
 - `enrichlayer_work_contact_find` returns candidates, each with a validation verdict in `validity`; only `valid` is confirmed deliverable.
 - `enrichlayer_contact_validate` returns the verdict in `emailStatus`.
 
@@ -173,7 +172,7 @@ Example input:
 
 ### Server instructions
 
-When a client connects, the server sends instructions: what it covers, what it does not have, and six rules for using the tools. Answer a question about a specific company or person from a lookup here, not from general knowledge. People search costs no credits; pass a teaser's `personId` to `enrichlayer_people_profile_enrich` or, for contact details, `enrichlayer_people_contact_enrich`, only for people the user wants. Add an option only when asked for it. Start a live lookup only when asked for fresh data. Before more than five paid calls, say how many the task takes. Do not repeat a lookup with guessed inputs. A client that passes server instructions to its model needs no prompt of its own for this. The tool descriptions stay complete for clients that do not.
+When a client connects, the server sends instructions: what it covers, what it does not have, and six rules for using the tools. Answer a question about a specific company or person from a lookup here, not from general knowledge. People search costs no credits; pass a teaser's `personId` to `enrichlayer_people_profile_enrich` only for people the user wants. Add an optional section only when asked for it. Start a live lookup only when asked for fresh data. Before more than five paid calls, say how many the task takes. Do not repeat a lookup with guessed inputs. A client that passes server instructions to its model needs no prompt of its own for this. The tool descriptions stay complete for clients that do not.
 
 ## Data sources, legal basis and opt-out
 
@@ -182,11 +181,11 @@ Enrich Layer returns professional and contact details of named people. This is w
 - **Where the data comes from.** Publicly accessible sources, such as business registries, regulatory filings, company websites, professional networking platforms, news articles and press releases. We may also license or otherwise acquire data from third-party data providers, data brokers and strategic partners.
 - **Legal basis.** Where we rely on legitimate interests as a lawful basis, such as providing B2B intelligence services to facilitate commerce or helping businesses identify and connect with relevant prospects, we balance these interests against the rights and freedoms of individuals, who typically have the right to object. See our [Privacy Policy](https://enrichlayer.com/privacy-policy).
 - **How a listed person opts out.** You can ask us to stop selling or sharing your personal data, or to delete it, with the [opt-out form in our Trust Center](https://enrichlayer.com/trust-center#data-portal) or by emailing [privacy@enrichlayer.com](mailto:privacy@enrichlayer.com).
-- **What is returned only on request.** Phone numbers, personal email addresses and a person’s recent posts are left out unless you ask for them. Emails and phone numbers come only from `enrichlayer_people_contact_enrich`, and posts from `enrichlayer_people_profile_enrich` with `activities`.
+- **What is returned only on request.** Phone numbers, personal email addresses and a person’s recent posts are left out unless you ask for them.
 
 ## Tool names up to version 0.7.2
 
-The tools have new names. A call with an old name comes back as a tool error that gives the new one; reconnect the client to load the new list. API paths and parameter names are the same.
+The tools have new names and take the same parameters. A call with an old name comes back as a tool error that gives the new one; reconnect the client to load the new list. A `cursor` from before the change still works.
 
 | Old name | New name |
 | -- | -- |
@@ -200,8 +199,6 @@ The tools have new names. A call with an old name comes back as a tool error tha
 | `search_company_logos` | `enrichlayer_company_logo_search` |
 | `get_credit_balance` | `enrichlayer_credits_check` |
 | `get_more` | `enrichlayer_results_more` |
-
-`enrichlayer_people_contact_enrich` is new. It takes `workEmail`, `personalEmail` and `phoneNumber`, which `get_person_profile` used to take and `enrichlayer_people_profile_enrich` does not. A `cursor` from before the change still works.
 
 ## Coming from the v2 server
 
@@ -224,9 +221,9 @@ A dash means that v3 has no tool for it.
 | `enrich_role_lookup` | `enrichlayer_people_search` with `currentRole.title` and `currentRole.company` |
 | `enrich_reverse_email` | `enrichlayer_people_profile_enrich` with `email` |
 | `enrich_reverse_phone` | — |
-| `enrich_work_email` | `enrichlayer_people_contact_enrich` with `workEmail: "include"` |
-| `enrich_personal_contact` | `enrichlayer_people_contact_enrich` with `phoneNumber: "include"` |
-| `enrich_personal_email` | `enrichlayer_people_contact_enrich` with `personalEmail: "include"` |
+| `enrich_work_email` | `enrichlayer_people_profile_enrich` with `workEmail: "include"` |
+| `enrich_personal_contact` | `enrichlayer_people_profile_enrich` with `phoneNumber: "include"` |
+| `enrich_personal_email` | `enrichlayer_people_profile_enrich` with `personalEmail: "include"` |
 | `enrich_disposable_email` | `enrichlayer_contact_validate` (`isDisposable`) |
 | `enrich_school_profile` | — |
 | `enrich_student_list` | `enrichlayer_people_search` with `education.school` |
@@ -259,7 +256,7 @@ Errors come back as tool errors with a readable message, `creditCost`, `requestI
 
 ## Freshness and long calls
 
-`enrichlayer_people_profile_enrich`, `enrichlayer_people_contact_enrich` and `enrichlayer_company_enrich` take `maxAgeSeconds`: the oldest cached copy you accept. By default it is 30 days, and the answer usually comes in seconds. A small value starts a live lookup, which is slower and costs more: it can take up to 5 minutes, and the server waits about 300 seconds for the answer.
+`enrichlayer_people_profile_enrich` and `enrichlayer_company_enrich` take `maxAgeSeconds`: the oldest cached copy you accept. By default it is 30 days, and the answer usually comes in seconds. A small value starts a live lookup, which is slower and costs more: it can take up to 5 minutes, and the server waits about 300 seconds for the answer.
 
 MCP clients limit how long a tool call may run. Set the limit to at least 310 seconds where the client allows it:
 

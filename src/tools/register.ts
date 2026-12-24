@@ -6,9 +6,9 @@ import { describeFailure, type MessageOptions } from "../errors.js";
 import { isOutdatedCursor, KIND_PATHS, kindOf, readCursor, sectionsLeft } from "../fit/cursor.js";
 import { compact } from "../fit/compact.js";
 import { firstPage, isWithin, nextPage } from "../fit/pages.js";
-import { v3Defaults } from "../generated/v3-params.js";
-import { answerTooLarge, INVALID_CURSOR, listGone, missingTool, moreToolDef, OUTDATED_CURSOR, pageTooLarge, paramsOf, SEARCH_PAGE_TOO_LARGE, TOOL_NAMES, tooLongInput, toolDefs, type ToolDef, unknownNestedFields, unknownParams } from "./definitions.js";
-import { onlyAskedEmails } from "./person-contact.js";
+import { v3Defaults, v3Params } from "../generated/v3-params.js";
+import { answerTooLarge, INVALID_CURSOR, listGone, missingTool, moreToolDef, OUTDATED_CURSOR, pageTooLarge, SEARCH_PAGE_TOO_LARGE, TOOL_NAMES, tooLongInput, toolDefs, type ToolDef, unknownNestedFields, unknownParams } from "./definitions.js";
+import { withoutUnaskedContact } from "./person-contact.js";
 
 const moreEntry = z.object({
   items: z.number().int().optional(),
@@ -93,12 +93,12 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
         description: def.description,
         // Unknown keys reach the handler, which refuses them by name before any call; z.object would drop them silently
         // and the lookup would be charged without the data they asked for.
-        inputSchema: z.looseObject(paramsOf(def)),
+        inputSchema: z.looseObject(v3Params[def.path]),
         outputSchema: outputSchema(def),
         annotations: { title: def.title, ...ANNOTATIONS },
       },
       async (params, ctx) => {
-        const problem = unknownParams(def, params) ?? unknownNestedFields(def.path, params) ?? tooLongInput(params) ?? def.checkParams?.(params);
+        const problem = unknownParams(def.name, def.path, params) ?? unknownNestedFields(def.path, params) ?? tooLongInput(params) ?? def.checkParams?.(params);
         if (problem) return failure(problem);
         const args = { ...v3Defaults[def.path], ...params };
         return answer(ctx, async () => {
@@ -108,7 +108,6 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
             ...(def.isBody && { body: params }),
             signal: ctx.mcpReq.signal,
             clientName: server.server.getClientVersion()?.name,
-            tool: def.name,
           });
           if (def.isBody) {
             const { freeResults, creditCost, requestId } = result;
@@ -116,7 +115,7 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
             return isWithin(page, PAGE_BYTES) ? success(page) : failure(SEARCH_PAGE_TOO_LARGE);
           }
           const kind = kindOf(def.path);
-          const page = firstPage(def.select?.(result, args) ?? result, { kind, args, budget: PAGE_BYTES });
+          const page = firstPage(kind === "p" ? withoutUnaskedContact(result, args) : result, { kind, args, budget: PAGE_BYTES });
           return isWithin(page, PAGE_BYTES) ? success(page) : failure(answerTooLarge(def.name, sectionsLeft(kind, args, page.data), result));
         });
       },
@@ -137,7 +136,6 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
       const cursor = readCursor(text);
       if (!cursor) return failure(INVALID_CURSOR);
       return answer(ctx, async () => {
-        const isEmailPage = cursor.t === "p" && cursor.p.startsWith("contactInformation.emails");
         const isProfile = cursor.t === "p" || cursor.t === "c";
         const result = await callV3({
           path: KIND_PATHS[cursor.t],
@@ -146,9 +144,9 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
           clientName: server.server.getClientVersion()?.name,
           tool: moreToolDef.name,
         });
-        const page = nextPage(isEmailPage ? onlyAskedEmails(result, cursor.a) : result, cursor, { budget: PAGE_BYTES });
-        if (!page) return failure(listGone(cursor, result.creditCost));
-        return isWithin(page, PAGE_BYTES) ? success(page) : failure(pageTooLarge(cursor, page.nextCursor, result));
+        const page = nextPage(cursor.t === "p" ? withoutUnaskedContact(result, cursor.a) : result, cursor, { budget: PAGE_BYTES });
+        if (!page) return failure(listGone(cursor.t, result.creditCost));
+        return isWithin(page, PAGE_BYTES) ? success(page) : failure(pageTooLarge(cursor.t, page.nextCursor, result));
       });
     },
   );

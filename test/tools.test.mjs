@@ -7,7 +7,6 @@ import { connectMcp, headers, startApi, testClient } from "./helpers.mjs";
 
 const TOOL_NAMES = [
   "enrichlayer_people_profile_enrich",
-  "enrichlayer_people_contact_enrich",
   "enrichlayer_company_enrich",
   "enrichlayer_company_posts",
   "enrichlayer_company_search",
@@ -19,7 +18,7 @@ const TOOL_NAMES = [
 ];
 const PERSON = {
   fullName: "Jane Example",
-  careerInsight: { skills: ["Example skill"] },
+  contactInformation: { emails: [{ email: "jane@example.com", validity: "valid", type: "work" }] },
 };
 
 async function setup(t, respond) {
@@ -32,7 +31,7 @@ async function setup(t, respond) {
   return { api, client: mcp.client };
 }
 
-test("lists the ten v3 tools and enrichlayer_results_more as read-only, with input and output schemas", async (t) => {
+test("lists the nine v3 tools and enrichlayer_results_more as read-only, with input and output schemas", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
@@ -52,18 +51,17 @@ test("lists the ten v3 tools and enrichlayer_results_more as read-only, with inp
   }
 });
 
-test("the person tools say where to read about data sources, legal basis and opt-out, and where contact details are", async (t) => {
+test("the person tools say where to read about data sources, legal basis and opt-out, and what is left out by default", async (t) => {
   const { client, close } = await connectMcp(async () => assert.fail("no call expected"));
   t.after(close);
   const { tools } = await client.listTools();
   const description = (name) => tools.find((tool) => tool.name === name).description;
   const links = "Data sources and legal basis: https://enrichlayer.com/privacy-policy. Opt-out: https://enrichlayer.com/trust-center.";
-  for (const name of ["enrichlayer_people_profile_enrich", "enrichlayer_people_contact_enrich", "enrichlayer_work_contact_find"]) assert.ok(description(name).includes(links), name);
-  const isSeparate = /separate lookup, and each lookup is charged/;
-  assert.match(description("enrichlayer_people_profile_enrich"), isSeparate);
-  assert.match(description("enrichlayer_people_contact_enrich"), isSeparate);
-  assert.match(description("enrichlayer_people_contact_enrich"), /work email, personal email and phone numbers \(which can include mobile numbers\), each only when requested\./);
+  for (const name of ["enrichlayer_people_profile_enrich", "enrichlayer_work_contact_find"]) assert.ok(description(name).includes(links), name);
   assert.match(description("enrichlayer_contact_validate"), /It does not check phone numbers\./);
+  assert.ok(description("enrichlayer_people_profile_enrich").includes(
+    "Contact details are returned only when requested: work email, personal email and phone numbers (which can include mobile numbers). So are recent posts.",
+  ));
 });
 
 test("enrichlayer_company_posts, whose pages are free, does not say that a page read with enrichlayer_results_more is charged, as enrichlayer_company_enrich does", async (t) => {
@@ -103,19 +101,19 @@ test("enrichlayer_contact_validate refuses text that is not something@something 
 });
 
 test("a profile names in `note` the requested sections that returned nothing, and only those", async (t) => {
-  const person = { fullName: "Jane Example", developerProfile: { github: { bio: "Example" } }, careerInsight: { seniority: null, skills: [] } };
+  const person = { fullName: "Jane Example", contactInformation: { emails: [{ email: "jane@gmail.example", type: "personal" }], phoneNumbers: [] }, careerInsight: { seniority: null, skills: [] } };
   const { client } = await setup(t, () => ({ body: person, headers: headers(1, "req-20") }));
 
   const result = await client.callTool({
     name: "enrichlayer_people_profile_enrich",
-    arguments: { profile: "jane-example", developerProfile: "include", careerInsight: "include" },
+    arguments: { profile: "jane-example", workEmail: "include", personalEmail: "include", phoneNumber: "include", careerInsight: "include" },
   });
 
   assert.deepEqual(result.structuredContent, {
-    data: { fullName: "Jane Example", developerProfile: { github: { bio: "Example" } } },
+    data: { fullName: "Jane Example", contactInformation: { emails: [{ email: "jane@gmail.example", type: "personal" }] } },
     creditCost: 1,
     requestId: "req-20",
-    note: "These requested sections returned nothing: `careerInsight`.",
+    note: "These requested sections returned nothing: `phoneNumber`, `workEmail`, `careerInsight`.",
   });
 });
 
@@ -167,7 +165,7 @@ test("the `phoneNumber` parameter says that the numbers have no line type and ma
   const { tools } = await client.listTools();
 
   assert.equal(
-    tools.find((tool) => tool.name === "enrichlayer_people_contact_enrich").inputSchema.properties.phoneNumber.description,
+    tools.find((tool) => tool.name === "enrichlayer_people_profile_enrich").inputSchema.properties.phoneNumber.description,
     "Include phone numbers, returned in the `contactInformation.phoneNumbers` section. The numbers have no line type and may include mobile numbers. Default: exclude.",
   );
 });
@@ -177,20 +175,20 @@ test("enrichlayer_people_profile_enrich returns the answer, the cost and the req
 
   const result = await client.callTool({
     name: "enrichlayer_people_profile_enrich",
-    arguments: { profile: "https://linkedin.com/in/jane/", careerInsight: "include" },
+    arguments: { profile: "https://linkedin.com/in/jane/", workEmail: "include" },
   });
 
   assert.equal(result.isError, undefined);
   assert.deepEqual(result.structuredContent, { data: PERSON, creditCost: 1, requestId: "req-10" });
   assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
-  assert.deepEqual(api.requests[0].query, { profile: "https://linkedin.com/in/jane/", careerInsight: "include" });
+  assert.deepEqual(api.requests[0].query, { profile: "https://linkedin.com/in/jane/", workEmail: "include" });
 });
 
 test("enrichlayer_people_profile_enrich asks for exactly one identifier before calling the API", async (t) => {
   const { api, client } = await setup(t, () => ({ body: PERSON }));
 
   const two = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane", email: "jane@example.com" } });
-  const none = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { careerInsight: "include" } });
+  const none = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { workEmail: "include" } });
 
   assert.equal(two.isError, true);
   assert.equal(two.content[0].text, "Pass exactly one of profile, personId, email, twitter, facebook, github — got profile, email.");
@@ -641,7 +639,7 @@ test("enrichlayer_people_profile_enrich refuses a personId together with another
   assert.deepEqual(api.requests, []);
 });
 
-test("schema and description of enrichlayer_people_search stay within 7,500 bytes, and the tool list within 38,500", async (t) => {
+test("schema and description of enrichlayer_people_search stay within 7,500 bytes, and the tool list within 36,000", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
@@ -649,7 +647,7 @@ test("schema and description of enrichlayer_people_search stay within 7,500 byte
   const search = tools.find((tool) => tool.name === "enrichlayer_people_search");
   const bytes = (value) => Buffer.byteLength(typeof value === "string" ? value : JSON.stringify(value));
   assert.ok(bytes(search.inputSchema) + bytes(search.description) <= 7_500, `${bytes(search.inputSchema)} + ${bytes(search.description)} bytes`);
-  assert.ok(bytes(tools) <= 38_500, `${bytes(tools)} bytes`);
+  assert.ok(bytes(tools) <= 36_000, `${bytes(tools)} bytes`);
 });
 
 test("the four top-level fields of enrichlayer_people_search have a description, and no other field of its schema has", async (t) => {
@@ -706,7 +704,7 @@ test("the description of enrichlayer_people_search says where a personal or work
   const { tools } = await client.listTools();
 
   const { description } = tools.find((tool) => tool.name === "enrichlayer_people_search");
-  assert.ok(description.includes("For a work email, personal email or phone number, call enrichlayer_people_contact_enrich with the `personId`; that call is charged."));
+  assert.ok(description.includes('enrichlayer_people_profile_enrich with the `personId` and `personalEmail` or `workEmail` set to "include"; that call is charged.'));
 });
 
 test("the filters of enrichlayer_people_search say to find who holds a role at a company by name, and that domain finds fewer people", async (t) => {
