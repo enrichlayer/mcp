@@ -250,6 +250,7 @@ test("every value longer than the limit is refused before the call", async (t) =
   const long = "x".repeat(MAX_INPUT_CHARS + 1);
   const calls = [
     ["enrichlayer_company_enrich", { url: long }, "url"],
+    ["enrichlayer_company_enrich", { domain: long }, "domain"],
     ["enrichlayer_company_posts", { url: long }, "url"],
     ["enrichlayer_people_profile_enrich", { profile: long }, "profile"],
     ["enrichlayer_people_profile_enrich", { email: long }, "email"],

@@ -32,7 +32,7 @@ Enrich Layer returns professional and contact details of named people. This is w
 
 ## Account and credits
 
-- **Whose credits:** the server works under the Enrich Layer account you sign in with or, for the local server, the account whose key is set in `ENRICHLAYER_API_KEY`. Calls are charged to that account, except the free ones: people search, company posts and the credit balance. The result shows the credits charged in `creditCost`, and an error says what was charged too.
+- **Whose credits:** the server works under the Enrich Layer account you sign in with or, for the local server, the account whose key is set in `ENRICHLAYER_API_KEY`. Calls are charged to that account, except the free ones: people search, company posts, the credit balance and the rate limits. The result shows the credits charged in `creditCost`, and an error says what was charged too.
 - **Get a key (local server only):** log in at [enrichlayer.com/dashboard](https://enrichlayer.com/dashboard), open the API Key tab and copy the key.
 - **A separate account for an agent:** a person creates an Enrich Layer account on the website and tops it up, then signs in with it in the agent's client or, for the local server, puts its API key into the agent's MCP config. The person owns the account and its credits.
 - **Rate limit:** the limit is counted per account and can be low. When it is reached the call fails and, if the API says how long to wait, the error says it. A call that is refused for rate is not repeated unless the wait is 30 seconds or less.
@@ -164,7 +164,7 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 | `enrichlayer_rate_limits_check` | `GET /v3/limits` | The rate limits of the account and how much of each is left: `personSearch` for `enrichlayer_people_search` and `requests` for the other tools, with the credit balance. The call is free, takes no parameters and does not count against any limit. |
 | `enrichlayer_results_more` | — | One page of a list left out of a long answer, by cursor; every page is a new lookup and is charged like the first one, so pages of company posts are free. |
 
-To look up a professional, pass any one of the six identifiers; a LinkedIn profile is only one of them. To look up a company, pass the URL of its LinkedIn company or showcase page, which `enrichlayer_company_search` returns.
+To look up a professional, pass any one of the six identifiers; a LinkedIn profile is only one of them. To look up a company, pass its website `domain`, or the URL of its LinkedIn company or showcase page, which `enrichlayer_company_search` returns.
 
 The input schemas are generated from the published v3 OpenAPI spec, so parameter names and allowed values are the ones v3 accepts.
 

@@ -28,7 +28,7 @@ A dash means that v3 has no tool for it.
 | v2 tool | In v3 |
 | -- | -- |
 | `enrich_company_profile` | `enrichlayer_company_enrich` |
-| `enrich_company_lookup` | `enrichlayer_company_search` by name, `enrichlayer_company_logo_search` by name or domain |
+| `enrich_company_lookup` | `enrichlayer_company_enrich` by `domain`, `enrichlayer_company_search` by name |
 | `enrich_company_id_lookup` | — |
 | `enrich_company_picture` | `enrichlayer_company_enrich` (`profileImageUrl`) or `enrichlayer_company_logo_search` (`logoUrl`) |
 | `enrich_employee_list` | `enrichlayer_people_search` with `currentRole.company`; last names are masked |
