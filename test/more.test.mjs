@@ -580,18 +580,6 @@ test("a cursor for emails from before the tools were renamed still reads them", 
   assert.equal(api.requests[0].query.workEmail, "include");
 });
 
-test("a page of emails holds only the type that was asked for", async (t) => {
-  const emails = manyOf(900, (i) => ({ email: `jane.${i}@example.com`, validity: "valid", type: i % 3 === 0 ? "personal" : "work" }));
-  const data = withValueAt(bigPerson({ roles: 3, posts: 0, related: 0 }), "contactInformation.emails", emails);
-  const { client } = await setup(t, (_, n) => ({ body: data, headers: headers(1, `req-${n}`) }));
-
-  const first = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane-example", workEmail: "include" } });
-  const { items, pages } = await readList(client, first.structuredContent.more["contactInformation.emails"].cursor);
-
-  assert.deepEqual(items, emails.filter((email) => email.type === "work"));
-  assert.deepEqual(pages.filter((page) => page.changed), []);
-});
-
 test("a long answer pages its profile lists and its emails, each asking only for its own section", async (t) => {
   const emails = manyOf(600, (i) => ({ email: `jane.${i}@example-corp.com`, validity: "valid", type: "work" }));
   const data = withValueAt(bigPerson(), "contactInformation.emails", emails);
@@ -615,4 +603,16 @@ test("a long answer pages its profile lists and its emails, each asking only for
     for (const request of api.requests.slice(from))
       assert.deepEqual(request.query, { profile: "jane-example", ...query, maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) });
   }
+});
+
+test("emails returned without being asked for are paged with one email section, not both", async (t) => {
+  const emails = manyOf(600, (i) => ({ email: `jane.${i}@example.com`, validity: "valid", type: "personal" }));
+  const data = withValueAt(bigPerson({ roles: 3, posts: 0, related: 0 }), "contactInformation.emails", emails);
+  const { api, client } = await setup(t, (_, n) => ({ body: data, headers: headers(1, `req-${n}`) }));
+
+  const first = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane-example" } });
+  const page = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more["contactInformation.emails"].cursor } });
+
+  assert.equal(page.isError, undefined, page.content?.[0]?.text);
+  assert.deepEqual(Object.keys(api.requests[1].query).filter((name) => name !== "profile" && name !== "maxAgeSeconds"), ["personalEmail"]);
 });

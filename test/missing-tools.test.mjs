@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RENAMED_TOOLS } from "../build/tools/renamed-tools.js";
 import { V2_TOOLS } from "../build/tools/v2-tools.js";
 import { connectMcp, startApi, testClient } from "./helpers.mjs";
 
@@ -142,37 +141,6 @@ test("no v2 tool name is the name of a tool of this server", async (t) => {
     tools.map((tool) => tool.name).filter((name) => Object.hasOwn(V2_TOOLS, name)),
     [],
   );
-});
-
-test("a call with an old name of a tool names the new one, before the API is called, and the old names are not listed", async (t) => {
-  const { api, client } = await setup(t);
-  const { tools } = await client.listTools();
-  const names = tools.map((tool) => tool.name);
-
-  assert.deepEqual(RENAMED_TOOLS, {
-    search_people: "enrichlayer_people_search",
-    get_person_profile: "enrichlayer_people_profile_enrich",
-    find_work_emails: "enrichlayer_work_contact_find",
-    validate_email: "enrichlayer_contact_validate",
-    search_companies: "enrichlayer_company_search",
-    get_company_profile: "enrichlayer_company_enrich",
-    get_company_posts: "enrichlayer_company_posts",
-    search_company_logos: "enrichlayer_company_logo_search",
-    get_credit_balance: "enrichlayer_credits_check",
-    get_more: "enrichlayer_results_more",
-  });
-  for (const [oldName, newName] of Object.entries(RENAMED_TOOLS)) {
-    const result = await client.callTool({ name: oldName, arguments: {} });
-
-    assert.equal(result.isError, true);
-    assert.equal(
-      result.content[0].text,
-      `\`${oldName}\` is now \`${newName}\`: use that tool instead, with the same parameters. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.`,
-    );
-    assert.ok(names.includes(newName), newName);
-    assert.ok(!names.includes(oldName), oldName);
-  }
-  assert.equal(api.requests.length, 0);
 });
 
 test("a call of a v2 tool for one kind of contact detail names the option to ask for", async (t) => {

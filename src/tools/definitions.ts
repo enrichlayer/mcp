@@ -3,7 +3,6 @@ import { CUT_OFF_ADVICE, SUPPORT_EMAIL } from "../errors.js";
 import { KIND_PATHS, type Kind } from "../fit/cursor.js";
 import { v3BodyShapes, v3Defaults, v3Params, type BodyShape, type V3Path } from "../generated/v3-params.js";
 import { NOT_HERE_ADVICE, V2_POINTER } from "../instructions.js";
-import { RENAMED_TOOLS } from "./renamed-tools.js";
 import { V2_CONTACT_OPTIONS, V2_TOOLS } from "./v2-tools.js";
 
 export interface ToolDef {
@@ -148,7 +147,7 @@ export const toolDefs: ToolDef[] = [
     path: "/v3/email/prospect",
     returns: "object",
     description: [
-      "Find work email candidates for a person at a company: pass `full_name`, or `first_name` and/or `last_name`, together with the company `domain`.",
+      "Find work email candidates for a person at a company: pass `full_name`, or `first_name` and/or `last_name`, together with the company `domain`. It returns work email addresses only, not phone numbers.",
       `Each candidate has a validation verdict in \`validity\` — ${VERDICTS}; only \`valid\` is confirmed deliverable. \`limit\` caps the number of candidates (1–10).`,
       DATA_SOURCES,
       RESULT,
@@ -308,8 +307,6 @@ export const TOOL_NAMES = [...toolDefs.map((def) => def.name), moreToolDef.name]
 const STALE_TOOL_LIST = "If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client.";
 
 export function missingTool(name: string): string {
-  if (Object.hasOwn(RENAMED_TOOLS, name))
-    return `\`${name}\` is now \`${RENAMED_TOOLS[name]}\`: use that tool instead, with the same parameters. ${STALE_TOOL_LIST} Nothing was looked up or charged.`;
   if (!Object.hasOwn(V2_TOOLS, name))
     return `This server has no tool with that name. Its tools are ${TOOL_NAMES.slice(0, -1).join(", ")} and ${TOOL_NAMES.at(-1)}. If none of them does what the user needs, ${NOT_HERE_ADVICE} Nothing was looked up or charged.`;
   const replacements = V2_TOOLS[name];

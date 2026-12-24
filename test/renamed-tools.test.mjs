@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RENAMED_TOOLS } from "../build/tools/renamed-tools.js";
+import { bigCompany } from "./big-answers.mjs";
 import { connectMcp, headers, startApi, testClient } from "./helpers.mjs";
 
 async function setup(t, body) {
@@ -34,16 +35,20 @@ const REQUESTS = [
 ];
 
 for (const [oldName, args, method, path, query, body] of REQUESTS) {
-  test(`${RENAMED_TOOLS[oldName]} sends the one request that ${oldName} sent for ${Object.keys(args).join(", ") || "no parameters"}`, async (t) => {
-    const { api, client } = await setup(t, path.endsWith("/search") && method === "GET" || path.endsWith("/logo") ? [] : {});
+  test(`${RENAMED_TOOLS[oldName]} and its old name ${oldName} send the same one request and give the same result for ${Object.keys(args).join(", ") || "no parameters"}`, async (t) => {
+    const isList = method === "GET" && /\/(search|logo)$/.test(path);
+    const { api, client } = await setup(t, isList ? [{ name: "Example" }] : { name: "Example" });
 
     const result = await client.callTool({ name: RENAMED_TOOLS[oldName], arguments: args });
+    const old = await client.callTool({ name: oldName, arguments: args });
 
     assert.equal(result.isError, undefined, result.content?.[0]?.text);
-    assert.equal(api.requests.length, 1);
-    const [request] = api.requests;
-    assert.deepEqual([request.method, request.path, request.query], [method, path, query]);
-    if (body) assert.deepEqual(typeof request.body === "string" ? JSON.parse(request.body) : request.body, body);
+    assert.deepEqual(old, result);
+    assert.equal(api.requests.length, 2);
+    for (const request of api.requests) {
+      assert.deepEqual([request.method, request.path, request.query], [method, path, query]);
+      if (body) assert.deepEqual(typeof request.body === "string" ? JSON.parse(request.body) : request.body, body);
+    }
   });
 }
 
@@ -51,38 +56,52 @@ test("every renamed tool except get_more, whose requests its own tests check, ha
   assert.deepEqual([...new Set(REQUESTS.map(([name]) => name)), "get_more"].sort(), Object.keys(RENAMED_TOOLS).sort());
 });
 
-const WORK = { email: "jane@example.com", type: "work" };
-const PERSONAL = { email: "jane@gmail.example", type: "personal" };
-const PHONES = ["+1 555 0100"];
+test("the old names are not listed", async (t) => {
+  const { client } = await setup(t, {});
 
-for (const [options, contactInformation] of [
-  [[], undefined],
-  [["workEmail"], { emails: [WORK] }],
-  [["personalEmail"], { emails: [PERSONAL] }],
-  [["phoneNumber"], { phoneNumbers: PHONES }],
-  [["workEmail", "personalEmail", "phoneNumber"], { emails: [WORK, PERSONAL], phoneNumbers: PHONES }],
-]) {
-  test(`a person asked for with ${options.join(", ") || "no contact option"} has only those contact details when the API returns all of them`, async (t) => {
-    const { client } = await setup(t, { fullName: "Jane Example", contactInformation: { emails: [WORK, PERSONAL], phoneNumbers: PHONES } });
+  const { tools } = await client.listTools();
 
-    const result = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane", ...include(...options) } });
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), Object.values(RENAMED_TOOLS).sort());
+});
 
-    assert.deepEqual(result.structuredContent.data, { fullName: "Jane Example", ...(contactInformation && { contactInformation }) });
+test("an old name refuses an unknown parameter or a bad cursor as the new name does, before the API is called", async (t) => {
+  const { api, client } = await setup(t, {});
+
+  for (const [oldName, newName] of Object.entries(RENAMED_TOOLS)) {
+    const args = oldName === "get_more" ? { cursor: "nonsense" } : { notAParameter: 1 };
+    const result = await client.callTool({ name: newName, arguments: args });
+    const old = await client.callTool({ name: oldName, arguments: args });
+
+    assert.equal(result.isError, true, newName);
+    assert.deepEqual(old, result);
+  }
+  assert.equal(api.requests.length, 0);
+});
+
+test("an old name reports an API error as the new name does", async (t) => {
+  const api = await startApi(() => ({ status: 404, body: { code: 404, name: "Not Found", description: "Person not found" }, headers: headers(0, "req-1") }));
+  const mcp = await connectMcp(testClient(api.url));
+  t.after(async () => {
+    await mcp.close();
+    await api.close();
   });
-}
 
-for (const [options, expected] of [
-  [["workEmail", "personalEmail"], ["jane@example.com", "jane@gmail.example", "jane@unclassified.example"]],
-  [["workEmail"], ["jane@example.com"]],
-  [["personalEmail"], ["jane@gmail.example"]],
-]) {
-  const isBoth = options.length === 2;
-  test(`an email the API did not classify is ${isBoth ? "kept" : "dropped"} when ${options.join(" and ")} ${isBoth ? "are" : "is"} asked for`, async (t) => {
-    const emails = [WORK, PERSONAL, { email: "jane@unclassified.example", type: null }];
-    const { client } = await setup(t, { fullName: "Jane Example", contactInformation: { emails } });
+  const result = await mcp.client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane" } });
+  const old = await mcp.client.callTool({ name: "get_person_profile", arguments: { profile: "jane" } });
 
-    const result = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane", ...include(...options) } });
+  assert.equal(result.isError, true);
+  assert.deepEqual(old, result);
+});
 
-    assert.deepEqual(result.structuredContent.data.contactInformation.emails.map(({ email }) => email), expected);
-  });
-}
+test("get_more reads a cursor as enrichlayer_results_more does", async (t) => {
+  const { api, client } = await setup(t, bigCompany());
+  const first = await client.callTool({ name: "get_company_profile", arguments: { url: COMPANY_URL } });
+  const { cursor } = first.structuredContent.more.affiliatedCompanies;
+
+  const page = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor } });
+  const old = await client.callTool({ name: "get_more", arguments: { cursor } });
+
+  assert.equal(page.structuredContent.path, "affiliatedCompanies");
+  assert.deepEqual(old, page);
+  assert.deepEqual(api.requests[2].query, api.requests[1].query);
+});

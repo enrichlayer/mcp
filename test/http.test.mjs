@@ -389,6 +389,28 @@ test("a call of a missing tool on the hosted server gets the same answer on both
   assert.equal(api.requests.length, 0);
 });
 
+test("an old tool name works on the hosted server on both protocols, and the log has the name that was called", async (t) => {
+  const { api, lines, url } = await setup(t, () => ({ body: { emailStatus: "valid" }, headers: headers(1, "req-1") }));
+  const token = await signToken();
+  const params = { name: "validate_email", arguments: { email: "jane@example.com" } };
+  const meta = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": { name: "modern-client", version: "1.0.0" },
+    "io.modelcontextprotocol/clientCapabilities": {},
+  };
+  const modernHeaders = { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "validate_email" };
+
+  const renamed = lastData(await (await post(url, VALIDATE, { token })).text()).result;
+  const legacy = lastData(await (await post(url, { ...VALIDATE, params }, { token })).text()).result;
+  const modern = lastData(await (await post(url, { ...VALIDATE, params: { ...params, _meta: meta } }, { token, headers: modernHeaders })).text()).result;
+
+  assert.deepEqual(renamed.structuredContent, { data: { emailStatus: "valid" }, creditCost: 1, requestId: "req-1" });
+  assert.deepEqual(legacy, renamed);
+  assert.deepEqual([modern.isError, modern.structuredContent], [undefined, renamed.structuredContent]);
+  assert.equal(api.requests.length, 3);
+  assert.deepEqual(lines.map((line) => JSON.parse(line).tool), ["enrichlayer_contact_validate", "validate_email", "validate_email"]);
+});
+
 test("a tools/call request without a tool name is still refused as an invalid request", async (t) => {
   const { url } = await setup(t, () => ({ body: {} }));
 

@@ -58,6 +58,7 @@ test("the person tools say where to read about data sources, legal basis and opt
   const description = (name) => tools.find((tool) => tool.name === name).description;
   const links = "Data sources and legal basis: https://enrichlayer.com/privacy-policy. Opt-out: https://enrichlayer.com/trust-center.";
   for (const name of ["enrichlayer_people_profile_enrich", "enrichlayer_work_contact_find"]) assert.ok(description(name).includes(links), name);
+  assert.match(description("enrichlayer_work_contact_find"), /It returns work email addresses only, not phone numbers\./);
   assert.match(description("enrichlayer_contact_validate"), /It does not check phone numbers\./);
   assert.ok(description("enrichlayer_people_profile_enrich").includes(
     "Contact details are returned only when requested: work email, personal email and phone numbers (which can include mobile numbers). So are recent posts.",

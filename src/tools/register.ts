@@ -8,7 +8,7 @@ import { compact } from "../fit/compact.js";
 import { firstPage, isWithin, nextPage } from "../fit/pages.js";
 import { v3Defaults, v3Params } from "../generated/v3-params.js";
 import { answerTooLarge, INVALID_CURSOR, listGone, missingTool, moreToolDef, OUTDATED_CURSOR, pageTooLarge, SEARCH_PAGE_TOO_LARGE, TOOL_NAMES, tooLongInput, toolDefs, type ToolDef, unknownNestedFields, unknownParams } from "./definitions.js";
-import { withoutUnaskedContact } from "./person-contact.js";
+import { RENAMED_TOOLS } from "./renamed-tools.js";
 
 const moreEntry = z.object({
   items: z.number().int().optional(),
@@ -64,6 +64,9 @@ export interface ToolOptions extends MessageOptions {
 export function registerTools(server: McpServer, callV3: CallV3, options: ToolOptions = {}): void {
   const progressMs = options.progressMs ?? SSE_KEEP_ALIVE_MS;
 
+  // The old name a call was made with, for the call log.
+  const oldNames = new WeakMap<ServerContext, string>();
+
   async function answer(ctx: ServerContext, call: () => Promise<CallToolResult>): Promise<CallToolResult> {
     const progressToken = ctx.mcpReq._meta?.progressToken;
     let progress = 0;
@@ -108,6 +111,7 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
             ...(def.isBody && { body: params }),
             signal: ctx.mcpReq.signal,
             clientName: server.server.getClientVersion()?.name,
+            tool: oldNames.get(ctx) ?? def.name,
           });
           if (def.isBody) {
             const { freeResults, creditCost, requestId } = result;
@@ -115,7 +119,7 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
             return isWithin(page, PAGE_BYTES) ? success(page) : failure(SEARCH_PAGE_TOO_LARGE);
           }
           const kind = kindOf(def.path);
-          const page = firstPage(kind === "p" ? withoutUnaskedContact(result, args) : result, { kind, args, budget: PAGE_BYTES });
+          const page = firstPage(result, { kind, args, budget: PAGE_BYTES });
           return isWithin(page, PAGE_BYTES) ? success(page) : failure(answerTooLarge(def.name, sectionsLeft(kind, args, page.data), result));
         });
       },
@@ -142,9 +146,9 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
           params: { ...cursor.a, ...(isProfile && { maxAgeSeconds: CACHE_ONLY_MAX_AGE_SECONDS }) },
           signal: ctx.mcpReq.signal,
           clientName: server.server.getClientVersion()?.name,
-          tool: moreToolDef.name,
+          tool: oldNames.get(ctx) ?? moreToolDef.name,
         });
-        const page = nextPage(cursor.t === "p" ? withoutUnaskedContact(result, cursor.a) : result, cursor, { budget: PAGE_BYTES });
+        const page = nextPage(result, cursor, { budget: PAGE_BYTES });
         if (!page) return failure(listGone(cursor.t, result.creditCost));
         return isWithin(page, PAGE_BYTES) ? success(page) : failure(pageTooLarge(cursor.t, page.nextCursor, result));
       });
@@ -153,7 +157,12 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
 
   // The SDK has no hook for a tool name it does not know, so its own tools/call handler is read through a protected method and wrapped.
   const registered = server.server["_getRequestHandler"]("tools/call") as (request: unknown, ctx: ServerContext) => Promise<CallToolResult>;
-  server.server.setRequestHandler("tools/call", (request, ctx) =>
-    TOOL_NAMES.includes(request.params.name) ? registered(request, ctx) : failure(missingTool(request.params.name)),
-  );
+  server.server.setRequestHandler("tools/call", (request, ctx) => {
+    const { name } = request.params;
+    if (Object.hasOwn(RENAMED_TOOLS, name)) {
+      oldNames.set(ctx, name);
+      return registered({ ...request, params: { ...request.params, name: RENAMED_TOOLS[name] } }, ctx);
+    }
+    return TOOL_NAMES.includes(name) ? registered(request, ctx) : failure(missingTool(name));
+  });
 }

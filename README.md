@@ -13,7 +13,7 @@ With its ten tools an agent can:
 
 The hosted server at `https://mcp.enrichlayer.com/mcp` needs nothing installed: add the address to your client and sign in with your Enrich Layer account. You can also run the server on your own machine with an API key.
 
-This is a separate server from the v2 one ([`@enrichlayer/mcp-server`](https://www.npmjs.com/package/@enrichlayer/mcp-server)), which keeps working as before. If you used the v2 server, or this one up to version 0.7.2, see [Upgrading](https://github.com/enrichlayer/mcp/blob/main/docs/upgrading.md) for the new tool names.
+This is a separate server from the v2 one ([`@enrichlayer/mcp-server`](https://www.npmjs.com/package/@enrichlayer/mcp-server)), which keeps working as before. The tool names this server had up to version 0.7.2 still work, and new setups should use the new ones: see [Upgrading](https://github.com/enrichlayer/mcp/blob/main/docs/upgrading.md), also for coming from the v2 server.
 
 ## Data sources, legal basis and opt-out
 
@@ -157,7 +157,7 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 | `enrichlayer_company_search` | `GET /v3/company/search` | Companies matching a name (`q`), up to 10. |
 | `enrichlayer_people_search` | `POST /v3/person/search` | Professionals by role, company, location, skills and other filters (`filters`, `exclude`, `pageSize` up to 25, `nextToken`): teasers with `personId`, first name, masked last name, location and current roles. Costs no credits; each person returned uses one of the plan's free results, and `pageSize: 0` returns only `totalCount`. A field that a filter does not take is refused before the call. Beta. |
 | `enrichlayer_company_logo_search` | `GET /v3/company/logo` | Companies matching a name or domain (`q`), with logo URLs. |
-| `enrichlayer_work_contact_find` | `GET /v3/email/prospect` | Work email candidates for `full_name`, or `first_name` and/or `last_name`, at a company `domain`. |
+| `enrichlayer_work_contact_find` | `GET /v3/email/prospect` | Work email candidates for `full_name`, or `first_name` and/or `last_name`, at a company `domain`. It returns work email addresses only, not phone numbers. |
 | `enrichlayer_contact_validate` | `GET /v3/email/validate` | Whether one email address is deliverable. It does not check phone numbers. |
 | `enrichlayer_credits_check` | `GET /v3/credit-balance` | The credits the account has left (`creditBalance`). The call is free and takes no parameters; the balance can lag behind the latest calls by a few seconds to a few minutes. |
 | `enrichlayer_results_more` | — | One page of a list left out of a long answer, by cursor; every page is a new lookup and is charged like the first one, so pages of company posts are free. |

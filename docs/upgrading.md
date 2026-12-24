@@ -4,7 +4,7 @@ How to move to the current tool names from an earlier version of this server or 
 
 ## Tool names up to version 0.7.2
 
-The tools have new names and take the same parameters. A call with an old name comes back as a tool error that gives the new one; reconnect the client to load the new list. A `cursor` from before the change still works.
+The tools have new names and take the same parameters. The old names still work: a call with one runs the renamed tool and gives the same result. Use the new names in new setups, because the tool list shows only those. A `cursor` from before the change still works.
 
 | Old name | New name |
 | -- | -- |

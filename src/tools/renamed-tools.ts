@@ -1,4 +1,4 @@
-// The names the tools of this server had up to version 0.7.2, for telling a client with an old tool list the new name.
+// The names the tools of this server had up to version 0.7.2. They are not listed, but a call with one runs the renamed tool.
 export const RENAMED_TOOLS: Record<string, string> = {
   search_people: "enrichlayer_people_search",
   get_person_profile: "enrichlayer_people_profile_enrich",
