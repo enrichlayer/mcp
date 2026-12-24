@@ -193,7 +193,7 @@ Example input:
 
 ### Server instructions
 
-When a client connects, the server sends instructions: what it covers, what it does not have, and five rules for using the tools. People search costs no credits; pass a teaser's `personId` to `enrichlayer_people_profile_enrich` only for people the user wants. Add an optional section only when asked for it. Start a live lookup only when asked for fresh data. Before more than five paid calls, say how many the task takes. Do not repeat a lookup with guessed inputs. A client that passes server instructions to its model needs no prompt of its own for this. The tool descriptions stay complete for clients that do not.
+When a client connects, the server sends instructions: what it covers, what it does not have, and five rules for using the tools. People search costs no credits; pass a teaser's `personId` to `enrichlayer_people_profile_enrich` only for people the user wants. A lookup without optional sections already returns the work profile of a person or the profile of a company. Add an optional section only when the user asks for that data, not to be thorough. Start a live lookup only when asked for fresh data. Before more than five paid calls, say how many the task takes. Do not repeat a lookup with guessed inputs. A client that passes server instructions to its model needs no prompt of its own for this. The tool descriptions stay complete for clients that do not.
 
 ## What a call returns
 
