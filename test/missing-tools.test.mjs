@@ -59,7 +59,7 @@ test("a call of a v2 tool that two v3 tools replace names both", async (t) => {
 
   assert.equal(
     result.content[0].text,
-    "`enrich_company_lookup` is a tool of the Enrich Layer v2 server. This is the v3 server: use enrichlayer_company_search or enrichlayer_company_logo_search instead. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
+    "`enrich_company_lookup` is a tool of the Enrich Layer v2 server. This is the v3 server: use enrichlayer_company_enrich or enrichlayer_company_search instead. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
   );
 });
 
@@ -71,7 +71,7 @@ test("a call of a name that was never a tool lists the tools of this server", as
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "This server has no tool with that name. Its tools are enrichlayer_people_profile_enrich, enrichlayer_company_enrich, enrichlayer_company_posts, enrichlayer_company_search, enrichlayer_people_search, enrichlayer_company_logo_search, enrichlayer_work_contact_find, enrichlayer_contact_validate, enrichlayer_credits_check and enrichlayer_results_more. Nothing was looked up or charged.",
+    "This server has no tool with that name. Its tools are enrichlayer_people_profile_enrich, enrichlayer_company_enrich, enrichlayer_company_posts, enrichlayer_company_search, enrichlayer_people_search, enrichlayer_company_logo_search, enrichlayer_work_contact_find, enrichlayer_contact_validate, enrichlayer_credits_check, enrichlayer_rate_limits_check and enrichlayer_results_more. Nothing was looked up or charged.",
   );
   assert.equal(api.requests.length, 0);
 });
@@ -84,14 +84,14 @@ test("a name that is an Object.prototype key is answered like any other unknown 
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "This server has no tool with that name. Its tools are enrichlayer_people_profile_enrich, enrichlayer_company_enrich, enrichlayer_company_posts, enrichlayer_company_search, enrichlayer_people_search, enrichlayer_company_logo_search, enrichlayer_work_contact_find, enrichlayer_contact_validate, enrichlayer_credits_check and enrichlayer_results_more. Nothing was looked up or charged.",
+    "This server has no tool with that name. Its tools are enrichlayer_people_profile_enrich, enrichlayer_company_enrich, enrichlayer_company_posts, enrichlayer_company_search, enrichlayer_people_search, enrichlayer_company_logo_search, enrichlayer_work_contact_find, enrichlayer_contact_validate, enrichlayer_credits_check, enrichlayer_rate_limits_check and enrichlayer_results_more. Nothing was looked up or charged.",
   );
 });
 
 test("the list of v2 tools holds the 25 tools of the v2 server and the v3 tools that replace them", () => {
   assert.deepEqual(V2_TOOLS, {
     enrich_company_profile: ["enrichlayer_company_enrich"],
-    enrich_company_lookup: ["enrichlayer_company_search", "enrichlayer_company_logo_search"],
+    enrich_company_lookup: ["enrichlayer_company_enrich", "enrichlayer_company_search"],
     enrich_company_id_lookup: [],
     enrich_company_picture: ["enrichlayer_company_enrich", "enrichlayer_company_logo_search"],
     enrich_employee_list: ["enrichlayer_people_search"],

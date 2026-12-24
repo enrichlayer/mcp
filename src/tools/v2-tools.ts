@@ -1,7 +1,7 @@
 // The 25 tools of the v2 server (@enrichlayer/mcp-server) and the tools of this server to use instead; an empty list means there is none.
 export const V2_TOOLS: Record<string, string[]> = {
   enrich_company_profile: ["enrichlayer_company_enrich"],
-  enrich_company_lookup: ["enrichlayer_company_search", "enrichlayer_company_logo_search"],
+  enrich_company_lookup: ["enrichlayer_company_enrich", "enrichlayer_company_search"],
   enrich_company_id_lookup: [],
   enrich_company_picture: ["enrichlayer_company_enrich", "enrichlayer_company_logo_search"],
   enrich_employee_list: ["enrichlayer_people_search"],

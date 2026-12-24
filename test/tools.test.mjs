@@ -15,6 +15,7 @@ const TOOL_NAMES = [
   "enrichlayer_work_contact_find",
   "enrichlayer_contact_validate",
   "enrichlayer_credits_check",
+  "enrichlayer_rate_limits_check",
 ];
 const PERSON = {
   fullName: "Jane Example",
@@ -31,7 +32,7 @@ async function setup(t, respond) {
   return { api, client: mcp.client };
 }
 
-test("lists the nine v3 tools and enrichlayer_results_more as read-only, with input and output schemas", async (t) => {
+test("lists the ten v3 tools and enrichlayer_results_more as read-only, with input and output schemas", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
@@ -198,6 +199,29 @@ test("enrichlayer_people_profile_enrich asks for exactly one identifier before c
   assert.equal(api.requests.length, 0);
 });
 
+test("enrichlayer_company_enrich looks a company up by its domain", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: { name: "Example Corp" }, headers: headers(1, "req-d1") }));
+
+  const result = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { domain: "example.com" } });
+
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(result.structuredContent, { data: { name: "Example Corp" }, creditCost: 1, requestId: "req-d1" });
+  assert.deepEqual([api.requests[0].path, api.requests[0].query], ["/v3/company", { domain: "example.com" }]);
+});
+
+test("enrichlayer_company_enrich asks for exactly one of url and domain before calling the API", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: {} }));
+
+  const two = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: "https://www.linkedin.com/company/example-corp", domain: "example.com" } });
+  const none = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { funding: "include" } });
+
+  assert.equal(two.isError, true);
+  assert.equal(two.content[0].text, "Pass exactly one of url, domain — got url, domain.");
+  assert.equal(none.isError, true);
+  assert.equal(none.content[0].text, "Pass exactly one of url, domain.");
+  assert.equal(api.requests.length, 0);
+});
+
 test("enrichlayer_work_contact_find asks for a name and a domain before calling the API", async (t) => {
   const { api, client } = await setup(t, () => ({ body: {} }));
 
@@ -245,6 +269,44 @@ test("enrichlayer_credits_check says that it is free and that the balance can la
   const tool = tools.find((candidate) => candidate.name === "enrichlayer_credits_check");
   assert.ok(tool.description.includes("The call is free"));
   assert.ok(tool.description.includes("can lag behind the latest calls by a few seconds to a few minutes"));
+  assert.equal(tool.description.includes("is charged"), false);
+  assert.deepEqual(tool.inputSchema.properties, {});
+});
+
+test("enrichlayer_rate_limits_check asks /v3/limits with no parameters and returns the limits, the balance and the cost of 0", async (t) => {
+  const limits = {
+    requests: { requestsPerMinute: 300, limit: 1500, remaining: 1487, reset: 1798000200, windowSeconds: 300 },
+    personSearch: { requestsPerMinute: 20, limit: 20, remaining: 20, reset: 1798000020, windowSeconds: 60 },
+    creditBalance: 1200,
+  };
+  const { api, client } = await setup(t, () => ({ body: limits, headers: headers(0, "req-40") }));
+
+  const result = await client.callTool({ name: "enrichlayer_rate_limits_check", arguments: {} });
+
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(result.structuredContent, { data: limits, creditCost: 0, requestId: "req-40" });
+  assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+  assert.deepEqual([api.requests[0].method, api.requests[0].path, api.requests[0].query], ["GET", "/v3/limits", {}]);
+});
+
+test("enrichlayer_rate_limits_check leaves out a limit the account does not have and keeps a count of 0", async (t) => {
+  const personSearch = { requestsPerMinute: 20, limit: 20, remaining: 0, reset: 1798000020, windowSeconds: 60 };
+  const { client } = await setup(t, () => ({ body: { requests: null, personSearch, creditBalance: 0 }, headers: headers(0, "req-41") }));
+
+  const result = await client.callTool({ name: "enrichlayer_rate_limits_check", arguments: {} });
+
+  assert.deepEqual(result.structuredContent.data, { personSearch, creditBalance: 0 });
+});
+
+test("enrichlayer_rate_limits_check says that it is free, that a limit the account does not have is left out, and takes no parameters", async (t) => {
+  const { client } = await setup(t, () => ({ body: {} }));
+
+  const { tools } = await client.listTools();
+
+  const tool = tools.find((candidate) => candidate.name === "enrichlayer_rate_limits_check");
+  assert.ok(tool.description.includes("The call is free"));
+  assert.ok(tool.description.includes("does not count against any limit"));
+  assert.ok(tool.description.includes("a limit the account does not have is left out"));
   assert.equal(tool.description.includes("is charged"), false);
   assert.deepEqual(tool.inputSchema.properties, {});
 });
@@ -640,7 +702,7 @@ test("enrichlayer_people_profile_enrich refuses a personId together with another
   assert.deepEqual(api.requests, []);
 });
 
-test("schema and description of enrichlayer_people_search stay within 7,500 bytes, and the tool list within 36,000", async (t) => {
+test("schema and description of enrichlayer_people_search stay within 7,500 bytes, and the tool list within 38,000", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
@@ -648,7 +710,7 @@ test("schema and description of enrichlayer_people_search stay within 7,500 byte
   const search = tools.find((tool) => tool.name === "enrichlayer_people_search");
   const bytes = (value) => Buffer.byteLength(typeof value === "string" ? value : JSON.stringify(value));
   assert.ok(bytes(search.inputSchema) + bytes(search.description) <= 7_500, `${bytes(search.inputSchema)} + ${bytes(search.description)} bytes`);
-  assert.ok(bytes(tools) <= 36_000, `${bytes(tools)} bytes`);
+  assert.ok(bytes(tools) <= 38_000, `${bytes(tools)} bytes`);
 });
 
 test("the four top-level fields of enrichlayer_people_search have a description, and no other field of its schema has", async (t) => {

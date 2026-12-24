@@ -17,9 +17,18 @@ export interface ToolDef {
 }
 
 const PERSON_IDENTIFIERS = ["profile", "personId", "email", "twitter", "facebook", "github"];
+const COMPANY_IDENTIFIERS = ["url", "domain"];
 
 function isGiven(value: unknown): boolean {
   return typeof value === "string" ? value.trim() !== "" : value !== undefined;
+}
+
+function exactlyOneOf(names: string[]): NonNullable<ToolDef["checkParams"]> {
+  return (params) => {
+    const given = names.filter((name) => isGiven(params[name]));
+    if (given.length === 1) return null;
+    return `Pass exactly one of ${names.join(", ")}${given.length > 1 ? ` — got ${given.join(", ")}` : ""}.`;
+  };
 }
 
 export const SEARCH_PAGE_SIZE_MAX = 25;
@@ -75,11 +84,7 @@ export const toolDefs: ToolDef[] = [
       FRESHNESS,
       RESULT,
     ].join(" "),
-    checkParams: (params) => {
-      const given = PERSON_IDENTIFIERS.filter((name) => isGiven(params[name]));
-      if (given.length === 1) return null;
-      return `Pass exactly one of ${PERSON_IDENTIFIERS.join(", ")}${given.length > 1 ? ` — got ${given.join(", ")}` : ""}.`;
-    },
+    checkParams: exactlyOneOf(PERSON_IDENTIFIERS),
   },
   {
     name: "enrichlayer_company_enrich",
@@ -88,12 +93,13 @@ export const toolDefs: ToolDef[] = [
     returns: "object",
     description: [
       "Get a company's profile for sales, recruiting and market research: industry, size, locations and, on request, funding and acquisitions.",
-      "`url` must be its LinkedIn company or showcase page URL.",
+      "Pass exactly one identifier: `url` (LinkedIn company or showcase page URL) or `domain` (website domain, such as microsoft.com).",
       "Optional sections: `funding`, `exits`, `acquisitions`, `extra`, `activities`.",
       SECTIONS,
       FRESHNESS,
       RESULT,
     ].join(" "),
+    checkParams: exactlyOneOf(COMPANY_IDENTIFIERS),
   },
   {
     name: "enrichlayer_company_posts",
@@ -179,6 +185,19 @@ export const toolDefs: ToolDef[] = [
       "The call is free and takes no parameters.",
       "The balance can lag behind the latest calls by a few seconds to a few minutes, because credits are deducted in batches.",
       "The result has the balance in `data.creditBalance`, the credits charged for the call, which is 0, in `creditCost` and the `requestId` to quote to support.",
+    ].join(" "),
+  },
+  {
+    name: "enrichlayer_rate_limits_check",
+    title: "Rate Limits Check",
+    path: "/v3/limits",
+    returns: "object",
+    description: [
+      "Get the rate limits of the account and how much of each is left: `data.personSearch` is the limit of enrichlayer_people_search, and `data.requests` is the limit shared by the other tools.",
+      "Each has `limit` (calls allowed in one window), `remaining` (calls left in the current window), `reset` (when the window ends, in epoch seconds), `windowSeconds` and `requestsPerMinute` (the rate you can keep up without being refused); a limit the account does not have is left out.",
+      "Call it before many calls in a row, to choose how fast to send them.",
+      "The call is free, takes no parameters and does not count against any limit.",
+      "The result also has the credit balance in `data.creditBalance`, which can lag behind the latest calls by a few seconds to a few minutes, the credits charged for the call, which is 0, in `creditCost` and the `requestId` to quote to support.",
     ].join(" "),
   },
 ];

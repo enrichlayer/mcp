@@ -12,6 +12,7 @@ export const KIND_PATHS = {
   e: "/v3/email/prospect",
   v: "/v3/email/validate",
   b: "/v3/credit-balance",
+  r: "/v3/limits",
 } as const satisfies Record<string, V3Path>;
 
 export type Kind = keyof typeof KIND_PATHS;
@@ -61,7 +62,7 @@ export const SECTIONS: Partial<Record<Kind, [string, string][]>> = {
   ],
 };
 
-const IDENTIFIERS: Record<Kind, string[]> = { p: PERSON_IDENTIFIERS, c: ["url"], a: ["url"], s: ["q"], l: ["q"], e: [], v: [], b: [] };
+const IDENTIFIERS: Record<Kind, string[]> = { p: PERSON_IDENTIFIERS, c: ["url", "domain"], a: ["url"], s: ["q"], l: ["q"], e: [], v: [], b: [], r: [] };
 const LONE_SURROGATE = /\p{Surrogate}/u;
 
 export function kindOf(path: V3Path): Kind {
