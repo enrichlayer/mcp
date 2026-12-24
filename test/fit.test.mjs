@@ -4,7 +4,7 @@ import { PAGE_BYTES } from "../build/config.js";
 import { compact } from "../build/fit/compact.js";
 import { encodeCursor, fingerprint, isOutdatedCursor, readCursor } from "../build/fit/cursor.js";
 import { CHANGED_NOTE, ITEM_GONE_NOTE, MORE_NOTE, firstPage, nextPage } from "../build/fit/pages.js";
-import { bigCompany, bigPerson } from "./big-answers.mjs";
+import { bigCompany, bigPerson, postsPage } from "./big-answers.mjs";
 
 const bytes = (value) => Buffer.byteLength(JSON.stringify(value));
 const answer = (data, creditCost = 1, requestId = "0123456789abcdef0123456789abcdef") => ({ data, creditCost, requestId });
@@ -48,6 +48,22 @@ test("an answer that fits comes back whole, only without its empty fields", () =
   const page = firstPage(answer(data), { kind: "c", args: COMPANY_ARGS, budget: PAGE_BYTES });
 
   assert.deepEqual(page, { data: { name: "Example", specialties: ["a"] }, creditCost: 1, requestId: "0123456789abcdef0123456789abcdef" });
+});
+
+test("the notes of the posts archive, whose pages are free, do not say that a page is charged", () => {
+  const args = { url: COMPANY_ARGS.url, pageSize: 100 };
+  const first = firstPage(answer(postsPage(), 0), { kind: "a", args, budget: PAGE_BYTES });
+  const second = nextPage(answer(postsPage(), 0), readCursor(first.more.posts.cursor), { budget: PAGE_BYTES });
+  const shifted = nextPage(answer(postsPage({ page: 2 }), 0), readCursor(second.nextCursor), { budget: PAGE_BYTES });
+
+  assert.equal(
+    first.note,
+    "Lists named in `more` are left out of `data` because of the answer's size. To read one, call get_more with its `cursor`: every page is free, and the list takes about `pages` pages.",
+  );
+  assert.equal(
+    shifted.note,
+    "This list changed since the earlier pages were read, so items may repeat or be missing. This page comes from the updated list; to read it consistently, start again from `restartCursor` (every page is free).",
+  );
 });
 
 test("a big company comes as a first page within the limit, with each list either whole in data or named in more", () => {

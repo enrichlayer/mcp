@@ -1,7 +1,7 @@
 import { MAX_INPUT_CHARS, PAGE_BYTES } from "../config.js";
 import { CUT_OFF_ADVICE, SUPPORT_EMAIL } from "../errors.js";
 import { KIND_PATHS, type Kind } from "../fit/cursor.js";
-import { v3BodyShapes, v3Params, type BodyShape, type V3Path } from "../generated/v3-params.js";
+import { v3BodyShapes, v3Defaults, v3Params, type BodyShape, type V3Path } from "../generated/v3-params.js";
 import { NOT_HERE_ADVICE, V2_POINTER } from "../instructions.js";
 import { V2_TOOLS } from "./v2-tools.js";
 
@@ -101,8 +101,8 @@ export const toolDefs: ToolDef[] = [
     returns: "object",
     description: [
       "Read the archive of posts of a company page one page at a time, newest first with undated posts last: `posts` is the page, and `total` is the number of posts in the archive.",
-      "`url` is the same company or showcase page URL that get_company_profile takes; `page` counts from 1, and `pageSize` is from 1 to 100.",
-      `Pass \`pageSize\` 50 or less and move through the archive with \`page\`: an answer is never longer than ${LIMIT} bytes, and a page of 100 posts, the default, is usually longer, so its \`posts\` are left out of \`data\` and named in \`more\`.`,
+      `\`url\` is the same company or showcase page URL that get_company_profile takes; \`page\` counts from 1, and \`pageSize\` is from 1 to 100, and ${v3Defaults["/v3/company/posts"].pageSize} when left out.`,
+      `Pass \`pageSize\` 50 or less and move through the archive with \`page\`: an answer is never longer than ${LIMIT} bytes, and a page of 100 posts is usually longer, so its \`posts\` are left out of \`data\` and named in \`more\`.`,
       "Use get_more only when a page still did not fit.",
       "An archive can hold tens of thousands of posts, so ask only for the pages you need.",
       "Every page is free, and so is a page read with get_more: it repeats the same request.",
@@ -165,6 +165,8 @@ export const toolDefs: ToolDef[] = [
       `Check whether one email address is deliverable. \`emailStatus\` is the verdict — ${VERDICTS}; when the domain belongs to a known company, a company summary is attached.`,
       RESULT,
     ].join(" "),
+    checkParams: (params) =>
+      typeof params.email === "string" && /^[^\s@]+@[^\s@]+$/.test(params.email) ? null : "`email` must be an email address, such as jane@example.com. Nothing was looked up or charged.",
   },
   {
     name: "get_credit_balance",

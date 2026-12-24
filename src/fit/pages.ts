@@ -1,6 +1,6 @@
 import type { V3Result } from "../client.js";
 import { compact } from "./compact.js";
-import { CURSOR_VERSION, encodeCursor, fingerprint, readCursor, repeatArgs, type Cursor, type Kind } from "./cursor.js";
+import { CURSOR_VERSION, emptySections, encodeCursor, fingerprint, readCursor, repeatArgs, type Cursor, type Kind } from "./cursor.js";
 
 export interface MoreEntry {
   items?: number;
@@ -44,6 +44,9 @@ export const CHANGED_NOTE =
 
 export const ITEM_GONE_NOTE =
   "The item this cursor reads from changed or is no longer in its list, so this page is empty. To read that list again, start from `restartCursor` (every page is charged).";
+
+// The posts archive is free to read, so its notes say that a page is free where the others say that it is charged.
+const noteFor = (kind: Kind, note: string): string => (kind === "a" ? note.replace(/every page is (a new lookup and is )?charged/, "every page is free") : note);
 
 type Part = { path: string; value: unknown[] | string };
 type Money = Pick<V3Result, "creditCost" | "requestId">;
@@ -223,9 +226,13 @@ function entryMaker(kind: Kind, argsFor: (path: string) => Cursor["a"], budget: 
 export function firstPage(result: V3Result, { kind, args, budget }: { kind: Kind; args: Record<string, unknown>; budget: number }): FirstPage {
   const data = compact(result.data);
   const money = { creditCost: result.creditCost, requestId: result.requestId };
-  if (size({ data, ...money }) <= budget) return { data, ...money };
+  const empty = emptySections(kind, args, data).map((name) => `\`${name}\``);
+  const emptyNote = empty.length > 0 ? `These requested sections returned nothing: ${empty.join(", ")}.` : undefined;
+  const whole = { data, ...money, ...(emptyNote && { note: emptyNote }) };
+  if (size(whole) <= budget) return whole;
   const entryFor = entryMaker(kind, (path) => repeatArgs(kind, args, data, path), budget);
-  const wrap = (node: unknown, more: More): FirstPage => ({ data: node, ...money, more, note: MORE_NOTE });
+  const note = [emptyNote, noteFor(kind, MORE_NOTE)].filter(Boolean).join(" ");
+  const wrap = (node: unknown, more: More): FirstPage => ({ data: node, ...money, more, note });
   if (!isObject(data)) {
     const entry = entryFor("", data as unknown[] | string);
     return entry ? wrap(Array.isArray(data) ? [] : null, { [ROOT_KEY]: entry }) : { data, ...money };
@@ -240,7 +247,7 @@ export function isWithin(value: unknown, budget: number): boolean {
 
 function gonePage(cursor: Cursor, gone: { gone: string; bindings: string[] }, money: Money): Page {
   const restart: Cursor = { v: CURSOR_VERSION, t: cursor.t, a: cursor.a, p: gone.gone, o: 0, ...(gone.bindings.length > 0 && { i: gone.bindings }) };
-  return { path: shown(cursor.p), from: cursor.o, nextCursor: null, ...money, changed: true, restartCursor: encodeCursor(restart), note: ITEM_GONE_NOTE };
+  return { path: shown(cursor.p), from: cursor.o, nextCursor: null, ...money, changed: true, restartCursor: encodeCursor(restart), note: noteFor(cursor.t, ITEM_GONE_NOTE) };
 }
 
 export function nextPage(fresh: V3Result, cursor: Cursor, { budget }: { budget: number }): Page | null {
@@ -249,7 +256,7 @@ export function nextPage(fresh: V3Result, cursor: Cursor, { budget }: { budget: 
   const here: Cursor = { ...cursor, p: found.path };
   if ("gone" in found) return gonePage(here, found, money);
   const restart = encodeCursor({ v: CURSOR_VERSION, t: here.t, a: here.a, p: here.p, o: 0, ...(here.i && { i: here.i }) });
-  const changedSince = (isChanged: boolean): Extra => (isChanged ? { changed: true, restartCursor: restart, note: CHANGED_NOTE } : {});
+  const changedSince = (isChanged: boolean): Extra => (isChanged ? { changed: true, restartCursor: restart, note: noteFor(here.t, CHANGED_NOTE) } : {});
   if (found.value === null) return { path: shown(here.p), from: 0, nextCursor: null, ...money, ...changedSince(cursor.o > 0) };
   const value = compact(found.value);
   if (!Array.isArray(value) && typeof value !== "string") return null;

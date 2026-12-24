@@ -92,6 +92,32 @@ export function sectionsLeft(kind: Kind, params: Record<string, unknown>, data: 
   return Object.keys(params).filter((name) => left.has(name) && params[name] === "include");
 }
 
+// Of a person's addresses, the type the other parameter asks for: an address of that type alone does not answer this one.
+const OTHER_EMAIL_TYPE: Record<string, string> = { workEmail: "personal", personalEmail: "work" };
+
+// A person's own profile URL comes with every answer that asked for `socialLink`, so it does not show that the section found anything.
+const ALWAYS_FILLED = "contactInformation.socialLinks.linkedinUrl";
+
+// The requested optional sections that have nothing in the answer. `data` has no empty fields, so every value left in it fills the sections
+// that reveal its path: `funding.summary.roundsCount` fills `extra` and not `funding`.
+export function emptySections(kind: Kind, params: Record<string, unknown>, data: unknown): string[] {
+  const filled = new Set<string>();
+  const walk = (value: unknown, path: string): void => {
+    if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+      for (const [key, child] of Object.entries(value)) walk(child, path ? `${path}.${key}` : key);
+      return;
+    }
+    if (path === ALWAYS_FILLED) return;
+    for (const section of sectionsOf(kind, path)) {
+      const other = OTHER_EMAIL_TYPE[section];
+      if (!other || !Array.isArray(value) || value.some((email) => email?.type !== other)) filled.add(section);
+    }
+  };
+  walk(data, "");
+  const sections = new Set(SECTIONS[kind]?.map(([, section]) => section));
+  return Object.keys(params).filter((name) => params[name] === "include" && sections.has(name) && !filled.has(name));
+}
+
 const isUsable = (value: unknown): value is string => typeof value === "string" && value.trim() !== "" && !LONE_SURROGATE.test(value);
 
 function returnedIdentifiers(kind: "p" | "c", data: unknown): CursorArgs[] {

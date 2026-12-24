@@ -91,6 +91,12 @@ export function bodyShapes(spec) {
   return shapes;
 }
 
+// Where a tool sends its own default in place of the API's: a page of 100 posts, the API's default, does not fit in one answer.
+export const QUERY_DEFAULTS = { "/v3/company/posts": { pageSize: 25 } };
+
+// A sentence a tool adds to what the API says about a parameter.
+const QUERY_NOTES = { "/v3/person": { phoneNumber: "The numbers have no line type and may include mobile numbers." } };
+
 const SEVERAL_IDENTIFIERS_SENTENCE = /\s*If several identifiers are given[^.]*(?:\.|$)\s*/g;
 
 function zodFor(path, param) {
@@ -113,7 +119,8 @@ function zodFor(path, param) {
   if (!param.required) code += ".optional()";
   const text = param.description?.replace(SEVERAL_IDENTIFIERS_SENTENCE, " ").trim();
   const sentence = text && !/[.!?]$/.test(text) ? `${text}.` : text;
-  const description = [sentence, param.default !== undefined ? `Default: ${param.default}.` : undefined]
+  const fallback = QUERY_DEFAULTS[path]?.[param.name] ?? param.default;
+  const description = [sentence, QUERY_NOTES[path]?.[param.name], fallback !== undefined ? `Default: ${fallback}.` : undefined]
     .filter(Boolean)
     .join(" ");
   if (description) code += `.describe(${JSON.stringify(description)})`;
@@ -146,6 +153,9 @@ export function renderParams(spec) {
     ``,
     `// The names a request body may use, for refusing an unknown nested field before a call.`,
     `export const v3BodyShapes: Record<string, BodyShape> = ${JSON.stringify(bodyShapes(spec))};`,
+    ``,
+    `// What a tool sends for a parameter that was left out, where that is not the default of the API.`,
+    `export const v3Defaults: Record<string, Record<string, number>> = ${JSON.stringify(QUERY_DEFAULTS)};`,
     ``,
   ].join("\n");
 }

@@ -14,7 +14,7 @@ export const v3Params = {
     "twitter": z.string().optional().describe("Twitter/X username or profile URL."),
     "github": z.string().optional().describe("GitHub username or profile URL."),
     "socialLink": z.enum(["exclude","include"]).optional().describe("Include the social profile URLs, returned in the `contactInformation.socialLinks` section, along with the corresponding usernames in the `slug` section and the personal website in `websiteUrl`. Default: exclude."),
-    "phoneNumber": z.enum(["exclude","include"]).optional().describe("Include phone numbers, returned in the `contactInformation.phoneNumbers` section. Default: exclude."),
+    "phoneNumber": z.enum(["exclude","include"]).optional().describe("Include phone numbers, returned in the `contactInformation.phoneNumbers` section. The numbers have no line type and may include mobile numbers. Default: exclude."),
     "personalEmail": z.enum(["exclude","include"]).optional().describe("Include personal emails, returned in `contactInformation.emails` with type \"personal\". Default: exclude."),
     "workEmail": z.enum(["exclude","include"]).optional().describe("Include work emails, returned in `contactInformation.emails` with type \"work\". Default: exclude."),
     "careerInsight": z.enum(["exclude","include"]).optional().describe("Include seniority and the skills listed on the profile, returned in the `careerInsight` section. Default: exclude."),
@@ -34,7 +34,7 @@ export const v3Params = {
   "/v3/company/posts": {
     "url": z.string().describe("Company or showcase page URL to look up."),
     "page": z.number().int().min(1).optional().describe("Page of the archive to return, counted from 1. Default: 1."),
-    "pageSize": z.number().int().min(1).max(100).optional().describe("Posts per page, from 1 to 100. Default: 100."),
+    "pageSize": z.number().int().min(1).max(100).optional().describe("Posts per page, from 1 to 100. Default: 25."),
   },
   "/v3/company/logo": {
     "q": z.string().describe("Company name or domain to search for."),
@@ -67,3 +67,6 @@ export type V3Path = keyof typeof v3Params;
 
 // The names a request body may use, for refusing an unknown nested field before a call.
 export const v3BodyShapes: Record<string, BodyShape> = {"/v3/person/search":{"filters":{"firstName":null,"lastName":null,"headline":null,"about":null,"industries":null,"interests":null,"languages":null,"groups":null,"skills":null,"profileUrl":null,"location":{"countryCode":null,"region":null,"city":null},"followerCount":{"min":null,"max":null},"education":{"fieldOfStudy":null,"degreeName":null,"school":{"name":null,"profileUrl":null}},"currentRole":{"title":null,"description":null,"startDate":{"after":null,"before":null},"company":{"name":null,"profileUrl":null,"domain":null,"description":null,"specialties":null,"industry":null,"primaryIndustry":null,"companyType":null,"location":{"countryCode":null,"region":null,"city":null},"employeeCount":{"min":null,"max":null},"followerCount":{"min":null,"max":null},"foundedYear":{"min":null,"max":null},"fundingRound":{"amount":{"min":null,"max":null},"announcedDate":{"after":null,"before":null}}}},"pastRole":{"title":null,"description":null,"company":{"name":null,"profileUrl":null}}},"exclude":{"profileUrl":null,"personId":null,"location":{"countryCode":null,"region":null,"city":null},"languages":null,"education":{"school":{"profileUrl":null}},"currentRole":{"company":{"profileUrl":null,"domain":null,"companyType":null,"location":{"countryCode":null,"region":null,"city":null}}},"pastRole":{"company":{"profileUrl":null}}},"pageSize":null,"nextToken":null}};
+
+// What a tool sends for a parameter that was left out, where that is not the default of the API.
+export const v3Defaults: Record<string, Record<string, number>> = {"/v3/company/posts":{"pageSize":25}};

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { apiKeyCredentials } from "../build/auth/api-key.js";
 import { readSpec } from "../scripts/spec-files.mjs";
+import { postsPage } from "./big-answers.mjs";
 import { connectMcp, headers, startApi, testClient } from "./helpers.mjs";
 
 const TOOL_NAMES = [
@@ -82,6 +83,88 @@ test("fields with no value are left out of data, in the structured result and in
 
   assert.deepEqual(result.structuredContent, { data: { emailStatus: "valid", company: { name: "Example" } }, creditCost: 1, requestId: "req-16" });
   assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+});
+
+test("validate_email refuses text that is not something@something before the API is called", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: {} }));
+
+  for (const email of ["not-an-email", "@", "jane@", "@example.com", "not an @ email"]) {
+    const result = await client.callTool({ name: "validate_email", arguments: { email } });
+
+    assert.equal(result.isError, true, email);
+    assert.equal(result.content[0].text, "`email` must be an email address, such as jane@example.com. Nothing was looked up or charged.");
+  }
+  assert.equal(api.requests.length, 0);
+});
+
+test("a profile names in `note` the requested sections that returned nothing, and only those", async (t) => {
+  const person = { fullName: "Jane Example", contactInformation: { emails: [{ email: "jane@gmail.example", type: "personal" }], phoneNumbers: [] }, careerInsight: { seniority: null, skills: [] } };
+  const { client } = await setup(t, () => ({ body: person, headers: headers(1, "req-20") }));
+
+  const result = await client.callTool({
+    name: "get_person_profile",
+    arguments: { profile: "jane-example", workEmail: "include", personalEmail: "include", phoneNumber: "include", careerInsight: "include" },
+  });
+
+  assert.deepEqual(result.structuredContent, {
+    data: { fullName: "Jane Example", contactInformation: { emails: [{ email: "jane@gmail.example", type: "personal" }] } },
+    creditCost: 1,
+    requestId: "req-20",
+    note: "These requested sections returned nothing: `phoneNumber`, `workEmail`, `careerInsight`.",
+  });
+});
+
+test("a company names in `note` a requested section that returned nothing", async (t) => {
+  const { client } = await setup(t, () => ({ body: { name: "Example Corp", funding: { rounds: [] }, exits: [{ name: "Exit" }] }, headers: headers(1, "req-21") }));
+
+  const result = await client.callTool({
+    name: "get_company_profile",
+    arguments: { url: "https://www.linkedin.com/company/example-corp", funding: "include", exits: "include" },
+  });
+
+  assert.equal(result.structuredContent.note, "These requested sections returned nothing: `funding`.");
+});
+
+test("`socialLink` that found only the profile's own URL, which every such answer has, is named in `note` as returning nothing", async (t) => {
+  const socialLinks = { linkedinUrl: "https://www.linkedin.com/in/jane-example", githubUrl: null, facebookUrl: null, twitterUrl: null };
+  const person = { fullName: "Jane Example", slug: { linkedin: "jane-example", github: null }, websiteUrl: null, contactInformation: { socialLinks } };
+  const { client } = await setup(t, (_, n) => ({
+    body: n === 1 ? person : { ...person, contactInformation: { socialLinks: { ...socialLinks, githubUrl: "github.com/jane-example" } } },
+    headers: headers(1, `req-${n}`),
+  }));
+  const args = { profile: "jane-example", socialLink: "include" };
+
+  const none = await client.callTool({ name: "get_person_profile", arguments: args });
+  const found = await client.callTool({ name: "get_person_profile", arguments: args });
+
+  assert.equal(none.structuredContent.note, "These requested sections returned nothing: `socialLink`.");
+  assert.equal(found.structuredContent.note, undefined);
+});
+
+test("`funding` with only the summary counts that `extra` adds is named in `note` as returning nothing, and `extra` is not", async (t) => {
+  const company = { name: "Example Corp", funding: { summary: { roundsCount: 2, investorsCount: 5, lastRoundDate: null }, rounds: [], roundsCountOverTime: [] } };
+  const { client } = await setup(t, (_, n) => ({
+    body: n === 1 ? company : { name: "Example Corp", funding: { summary: { lastRoundDate: "2026-01-01" } } },
+    headers: headers(1, `req-${n}`),
+  }));
+  const args = { url: "https://www.linkedin.com/company/example-corp", funding: "include", extra: "include" };
+
+  const counts = await client.callTool({ name: "get_company_profile", arguments: args });
+  const lastRound = await client.callTool({ name: "get_company_profile", arguments: args });
+
+  assert.equal(counts.structuredContent.note, "These requested sections returned nothing: `funding`.");
+  assert.equal(lastRound.structuredContent.note, "These requested sections returned nothing: `extra`.");
+});
+
+test("the `phoneNumber` parameter says that the numbers have no line type and may be mobile numbers", async (t) => {
+  const { client } = await setup(t, () => ({ body: {} }));
+
+  const { tools } = await client.listTools();
+
+  assert.equal(
+    tools.find((tool) => tool.name === "get_person_profile").inputSchema.properties.phoneNumber.description,
+    "Include phone numbers, returned in the `contactInformation.phoneNumbers` section. The numbers have no line type and may include mobile numbers. Default: exclude.",
+  );
 });
 
 test("get_person_profile returns the answer, the cost and the request id, also as JSON text", async (t) => {
@@ -179,6 +262,21 @@ test("get_company_posts asks /v3/company/posts for the page that was asked for a
   assert.equal(api.requests.length, 1);
   assert.equal(api.requests[0].path, "/v3/company/posts");
   assert.deepEqual(api.requests[0].query, { url, page: "2", pageSize: "50" });
+});
+
+test("get_company_posts with only `url` asks for a page of 25 posts, which fits in one answer, and its `pageSize` says so", async (t) => {
+  const url = "https://www.linkedin.com/company/example-corp";
+  const page = postsPage({ posts: 25 });
+  const { api, client } = await setup(t, () => ({ body: page, headers: headers(0, "req-19") }));
+
+  const result = await client.callTool({ name: "get_company_posts", arguments: { url } });
+  const { tools } = await client.listTools();
+
+  assert.deepEqual(api.requests[0].query, { url, pageSize: "25" });
+  assert.deepEqual(result.structuredContent, { data: page, creditCost: 0, requestId: "req-19" });
+  const tool = tools.find((one) => one.name === "get_company_posts");
+  assert.equal(tool.inputSchema.properties.pageSize.description, "Posts per page, from 1 to 100. Default: 25.");
+  assert.ok(tool.description.includes("`pageSize` is from 1 to 100, and 25 when left out"));
 });
 
 test("a company page the posts archive does not know comes back as the usual not-found error", async (t) => {
