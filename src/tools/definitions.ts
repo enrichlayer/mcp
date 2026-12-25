@@ -59,7 +59,7 @@ const VERDICTS = "`valid`, `invalid`, `catchall`, `malformed` or another value";
 const SEARCH_PEOPLE = [
   "Find professionals by role, company, location, skills and more, and get a page of teasers: `personId`, first name, masked last name, location and current roles with their company.",
   "For the full profile, call enrichlayer_people_profile_enrich with the `personId`.",
-  "A personal or work email comes from enrichlayer_people_profile_enrich with the `personId` and `personalEmail` or `workEmail` set to \"include\"; that call is charged.",
+  "A personal or business email comes from enrichlayer_people_profile_enrich with the `personId` and `personalEmail` (personal) or `workEmail` (business) set to \"include\"; that call is charged.",
   "The search costs no credits, but every person returned uses one of the plan's free results (`freeResults` in the answer shows how many are left; when they are used up the call fails and says when they reset).",
   "An account may make few search calls in a short time: ask for few results, do not spend calls on guesses, and when a call is refused for rate, wait before the next one.",
   "This search is in beta and may change.",
@@ -76,11 +76,11 @@ export const toolDefs: ToolDef[] = [
     description: [
       "Get a professional's work profile for sales, recruiting and market research: job history, education and, on request, skills and contact details.",
       "Pass exactly one identifier: `personId` (from enrichlayer_people_search), `email`, `profile` (LinkedIn profile URL or username), `github`, `twitter` or `facebook`.",
-      "Contact details are returned only when requested: work email, personal email and phone numbers (which can include mobile numbers). So are recent posts.",
+      "Contact details are returned only when requested: business email (`workEmail`), personal email and phone numbers (which can include mobile numbers). So are recent posts.",
       DATA_SOURCES,
       "Optional sections: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight` (skills), `developerProfile`, `activities` (recent posts).",
       SECTIONS,
-      "`personalEmail` and `workEmail` return only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: \"include\"`: if no entry in `contactInformation.emails` has `type: \"work\"`, no work email was found here, and enrichlayer_work_contact_find with the person's name and company domain may still find candidates.",
+      "`personalEmail` and `workEmail` return only addresses validated as deliverable. To find someone's business email from a profile URL, pass `profile` and `workEmail: \"include\"`: if no entry in `contactInformation.emails` has `type: \"work\"` (a business email), no business email was found here, and enrichlayer_work_contact_find with the person's name and company domain may still find candidates.",
       FRESHNESS,
       RESULT,
     ].join(" "),
@@ -149,11 +149,11 @@ export const toolDefs: ToolDef[] = [
   },
   {
     name: "enrichlayer_work_contact_find",
-    title: "Work Contact Find",
+    title: "Business Email Find",
     path: "/v3/email/prospect",
     returns: "object",
     description: [
-      "Find work email candidates for a person at a company: pass `full_name`, or `first_name` and/or `last_name`, together with the company `domain`. It returns work email addresses only, not phone numbers.",
+      "Find business email candidates for a person at a company: pass `full_name`, or `first_name` and/or `last_name`, together with the company `domain`. It returns business email addresses only, not phone numbers.",
       `Each candidate has a validation verdict in \`validity\` — ${VERDICTS}; only \`valid\` is confirmed deliverable. \`limit\` caps the number of candidates (1–10).`,
       DATA_SOURCES,
       RESULT,

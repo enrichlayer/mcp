@@ -59,10 +59,10 @@ test("the person tools say where to read about data sources, legal basis and opt
   const description = (name) => tools.find((tool) => tool.name === name).description;
   const links = "Data sources and legal basis: https://enrichlayer.com/privacy-policy. Opt-out: https://enrichlayer.com/trust-center.";
   for (const name of ["enrichlayer_people_profile_enrich", "enrichlayer_work_contact_find"]) assert.ok(description(name).includes(links), name);
-  assert.match(description("enrichlayer_work_contact_find"), /It returns work email addresses only, not phone numbers\./);
+  assert.match(description("enrichlayer_work_contact_find"), /It returns business email addresses only, not phone numbers\./);
   assert.match(description("enrichlayer_contact_validate"), /It does not check phone numbers\./);
   assert.ok(description("enrichlayer_people_profile_enrich").includes(
-    "Contact details are returned only when requested: work email, personal email and phone numbers (which can include mobile numbers). So are recent posts.",
+    "Contact details are returned only when requested: business email (`workEmail`), personal email and phone numbers (which can include mobile numbers). So are recent posts.",
   ));
 });
 
@@ -761,13 +761,13 @@ test("every field name in the description of enrichlayer_people_search is a fiel
   assert.deepEqual([...new Set(words)].filter((name) => !names.has(name) && !fromTheAnswer.includes(name)), []);
 });
 
-test("the description of enrichlayer_people_search says where a personal or work email comes from", async (t) => {
+test("the description of enrichlayer_people_search says where a personal or business email comes from", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
 
   const { description } = tools.find((tool) => tool.name === "enrichlayer_people_search");
-  assert.ok(description.includes('enrichlayer_people_profile_enrich with the `personId` and `personalEmail` or `workEmail` set to "include"; that call is charged.'));
+  assert.ok(description.includes('enrichlayer_people_profile_enrich with the `personId` and `personalEmail` (personal) or `workEmail` (business) set to "include"; that call is charged.'));
 });
 
 test("the filters of enrichlayer_people_search say to find who holds a role at a company by name, and that domain finds fewer people", async (t) => {
