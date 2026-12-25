@@ -13,7 +13,7 @@ async function setup(t) {
   return { api, client: mcp.client };
 }
 
-test("a call of a v2 tool that v3 has no tool for is answered with the advice of the instructions, before the API is called", async (t) => {
+test("a call of a v2 tool that v3 has no tool for says so, before the API is called", async (t) => {
   const { api, client } = await setup(t);
 
   const result = await client.callTool({ name: "enrich_job_search", arguments: { keyword: "CEO" } });
@@ -21,7 +21,7 @@ test("a call of a v2 tool that v3 has no tool for is answered with the advice of
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "`enrich_job_search` is a tool of the Enrich Layer v2 server. This is the v3 server, and it has no tool that does the same: tell the user that this server cannot do it, and stop. Do not work around it with other paid calls or with guesses. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
+    "`enrich_job_search` is a tool of the Enrich Layer v2 server. This is the v3 server, and it has no tool that does the same. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
   );
   assert.equal(api.requests.length, 0);
 });
@@ -34,12 +34,12 @@ test("a call of a v2 tool that a v3 tool replaces names that tool", async (t) =>
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "`enrich_work_email` is a tool of the Enrich Layer v2 server. This is the v3 server: use get_person_profile instead. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
+    "`enrich_work_email` is a tool of the Enrich Layer v2 server. This is the v3 server: use enrichlayer_people_profile_enrich with `workEmail: \"include\"` instead. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
   );
   assert.equal(api.requests.length, 0);
 });
 
-test("a call of a v2 tool that search_people replaces names that tool", async (t) => {
+test("a call of a v2 tool that enrichlayer_people_search replaces names that tool", async (t) => {
   const { api, client } = await setup(t);
 
   const result = await client.callTool({ name: "enrich_role_lookup", arguments: { company_name: "Example", role: "CEO" } });
@@ -47,7 +47,7 @@ test("a call of a v2 tool that search_people replaces names that tool", async (t
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "`enrich_role_lookup` is a tool of the Enrich Layer v2 server. This is the v3 server: use search_people instead. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
+    "`enrich_role_lookup` is a tool of the Enrich Layer v2 server. This is the v3 server: use enrichlayer_people_search instead. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
   );
   assert.equal(api.requests.length, 0);
 });
@@ -59,7 +59,7 @@ test("a call of a v2 tool that two v3 tools replace names both", async (t) => {
 
   assert.equal(
     result.content[0].text,
-    "`enrich_company_lookup` is a tool of the Enrich Layer v2 server. This is the v3 server: use search_companies or search_company_logos instead. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
+    "`enrich_company_lookup` is a tool of the Enrich Layer v2 server. This is the v3 server: use enrichlayer_company_enrich or enrichlayer_company_search instead. If your tool list still has this tool, the list is out of date: ask the user to reconnect Enrich Layer in the MCP client. Nothing was looked up or charged.",
   );
 });
 
@@ -71,7 +71,7 @@ test("a call of a name that was never a tool lists the tools of this server", as
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "This server has no tool with that name. Its tools are get_person_profile, get_company_profile, get_company_posts, search_companies, search_people, search_company_logos, find_work_emails, validate_email, get_credit_balance and get_more. If none of them does what the user needs, tell the user that this server cannot do it, and stop. Do not work around it with other paid calls or with guesses. Nothing was looked up or charged.",
+    "This server has no tool with that name. Its tools are enrichlayer_people_profile_enrich, enrichlayer_company_enrich, enrichlayer_company_posts, enrichlayer_company_search, enrichlayer_people_search, enrichlayer_company_logo_search, enrichlayer_work_contact_find, enrichlayer_contact_validate, enrichlayer_credits_check, enrichlayer_rate_limits_check and enrichlayer_results_more. Nothing was looked up or charged.",
   );
   assert.equal(api.requests.length, 0);
 });
@@ -84,37 +84,37 @@ test("a name that is an Object.prototype key is answered like any other unknown 
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "This server has no tool with that name. Its tools are get_person_profile, get_company_profile, get_company_posts, search_companies, search_people, search_company_logos, find_work_emails, validate_email, get_credit_balance and get_more. If none of them does what the user needs, tell the user that this server cannot do it, and stop. Do not work around it with other paid calls or with guesses. Nothing was looked up or charged.",
+    "This server has no tool with that name. Its tools are enrichlayer_people_profile_enrich, enrichlayer_company_enrich, enrichlayer_company_posts, enrichlayer_company_search, enrichlayer_people_search, enrichlayer_company_logo_search, enrichlayer_work_contact_find, enrichlayer_contact_validate, enrichlayer_credits_check, enrichlayer_rate_limits_check and enrichlayer_results_more. Nothing was looked up or charged.",
   );
 });
 
 test("the list of v2 tools holds the 25 tools of the v2 server and the v3 tools that replace them", () => {
   assert.deepEqual(V2_TOOLS, {
-    enrich_company_profile: ["get_company_profile"],
-    enrich_company_lookup: ["search_companies", "search_company_logos"],
+    enrich_company_profile: ["enrichlayer_company_enrich"],
+    enrich_company_lookup: ["enrichlayer_company_enrich", "enrichlayer_company_search"],
     enrich_company_id_lookup: [],
-    enrich_company_picture: ["get_company_profile", "search_company_logos"],
-    enrich_employee_list: ["search_people"],
-    enrich_employee_count: ["get_company_profile", "search_people"],
-    enrich_employee_search: ["search_people"],
-    enrich_person_profile: ["get_person_profile"],
-    enrich_person_lookup: ["search_people"],
-    enrich_person_picture: ["get_person_profile"],
-    enrich_role_lookup: ["search_people"],
-    enrich_reverse_email: ["get_person_profile"],
+    enrich_company_picture: ["enrichlayer_company_enrich", "enrichlayer_company_logo_search"],
+    enrich_employee_list: ["enrichlayer_people_search"],
+    enrich_employee_count: ["enrichlayer_company_enrich", "enrichlayer_people_search"],
+    enrich_employee_search: ["enrichlayer_people_search"],
+    enrich_person_profile: ["enrichlayer_people_profile_enrich"],
+    enrich_person_lookup: ["enrichlayer_people_search"],
+    enrich_person_picture: ["enrichlayer_people_profile_enrich"],
+    enrich_role_lookup: ["enrichlayer_people_search"],
+    enrich_reverse_email: ["enrichlayer_people_profile_enrich"],
     enrich_reverse_phone: [],
-    enrich_work_email: ["get_person_profile"],
-    enrich_personal_contact: ["get_person_profile"],
-    enrich_personal_email: ["get_person_profile"],
-    enrich_disposable_email: ["validate_email"],
+    enrich_work_email: ["enrichlayer_people_profile_enrich"],
+    enrich_personal_contact: ["enrichlayer_people_profile_enrich"],
+    enrich_personal_email: ["enrichlayer_people_profile_enrich"],
+    enrich_disposable_email: ["enrichlayer_contact_validate"],
     enrich_school_profile: [],
-    enrich_student_list: ["search_people"],
+    enrich_student_list: ["enrichlayer_people_search"],
     enrich_job_profile: [],
     enrich_job_search: [],
     enrich_job_count: [],
-    enrich_company_search: ["search_companies"],
-    enrich_person_search: ["search_people"],
-    enrich_credit_balance: ["get_credit_balance"],
+    enrich_company_search: ["enrichlayer_company_search"],
+    enrich_person_search: ["enrichlayer_people_search"],
+    enrich_credit_balance: ["enrichlayer_credits_check"],
   });
 });
 
@@ -141,4 +141,14 @@ test("no v2 tool name is the name of a tool of this server", async (t) => {
     tools.map((tool) => tool.name).filter((name) => Object.hasOwn(V2_TOOLS, name)),
     [],
   );
+});
+
+test("a call of a v2 tool for one kind of contact detail names the option to ask for", async (t) => {
+  const { client } = await setup(t);
+
+  for (const [name, option] of [["enrich_work_email", "workEmail"], ["enrich_personal_email", "personalEmail"], ["enrich_personal_contact", "phoneNumber"]]) {
+    const result = await client.callTool({ name, arguments: {} });
+
+    assert.ok(result.content[0].text.includes(`use enrichlayer_people_profile_enrich with \`${option}: "include"\` instead.`), name);
+  }
 });

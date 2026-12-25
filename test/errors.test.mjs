@@ -63,7 +63,7 @@ test("used-up free results say when they reset, in days, and that profiles are s
 
   assert.equal(
     describeFailure(error),
-    "The plan's free search results are used up. They reset in about 14 days (1209600 s). Tell the user, and do not search again before then. get_person_profile with a personId you already have still works and is charged as a profile lookup. (credits charged: 0, request id: req-f)",
+    "The plan's free search results are used up. They reset in about 14 days (1209600 s). Tell the user, and do not search again before then. enrichlayer_people_profile_enrich with a personId you already have still works and is charged as a profile lookup. (credits charged: 0, request id: req-f)",
   );
 });
 
@@ -90,7 +90,7 @@ test("used-up free results are told by the free-results headers, whatever the te
 
   assert.equal(
     describeFailure(error),
-    "The plan's free search results are used up. They reset in 3600 s. Tell the user, and do not search again before then. get_person_profile with a personId you already have still works and is charged as a profile lookup. (credits charged: 0, request id: req-h)",
+    "The plan's free search results are used up. They reset in 3600 s. Tell the user, and do not search again before then. enrichlayer_people_profile_enrich with a personId you already have still works and is charged as a profile lookup. (credits charged: 0, request id: req-h)",
   );
 });
 

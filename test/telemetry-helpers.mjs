@@ -45,7 +45,7 @@ export async function telemetryApp(t, options = {}) {
     .setProtectedHeader({ alg: "HS256" }).setSubject("test-client")
     .setIssuer(BASE_URL).setAudience(BASE_URL).setExpirationTime("1h")
     .sign(new TextEncoder().encode(SECRET));
-  const call = async ({ name = "validate_email", args = { email: "test@example.com" }, meta, path = "/mcp", headers = {} } = {}) => {
+  const call = async ({ name = "enrichlayer_contact_validate", args = { email: "test@example.com" }, meta, path = "/mcp", headers = {} } = {}) => {
     const response = await app.fetch(new Request(`${BASE_URL}${path}`, {
       method: "POST",
       headers: {

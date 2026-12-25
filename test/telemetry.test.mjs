@@ -12,7 +12,7 @@ import { logCalls } from "../build/call-log.js";
 import { scrub, withLookupInputs } from "../build/redaction.js";
 import { BASE_URL, PREFIX, SPAN_ID, TRACE_ID, TRACEPARENT, spanRecords, stubFetch, telemetryApp, toolSpans, undiciHeaders } from "./telemetry-helpers.mjs";
 
-function assertRecord(span, { tool = "validate_email", entry = "/mcp", client = "codex", status = "ok", cost = 2, ids = ["request-1"] } = {}) {
+function assertRecord(span, { tool = "enrichlayer_contact_validate", entry = "/mcp", client = "codex", status = "ok", cost = 2, ids = ["request-1"] } = {}) {
   assert.equal(span.kind, SpanKind.SERVER);
   assert.equal(span.attributes["mcp.method.name"], "tools/call");
   assert.equal(span.attributes["gen_ai.tool.name"], tool);
@@ -87,7 +87,7 @@ test("AC2: redaction removes lookup inputs from span names, attributes, events a
   });
   const fixture = await telemetryApp(t);
   await fixture.call({ args: { email } });
-  await fixture.call({ name: "get_person_profile", args: { profile } });
+  await fixture.call({ name: "enrichlayer_people_profile_enrich", args: { profile } });
   const spans = await fixture.spans();
   assert.equal(toolSpans(spans).length, 2);
   const records = spans.map((span) => ({ name: span.name, attributes: span.attributes, events: span.events }));
@@ -162,7 +162,7 @@ test("Fetch privacy: unsampled outbound tracestate contains no lookup markers", 
   stubFetch(t, (request) => { sent.push(undiciHeaders(request)); return {}; });
   const fixture = await telemetryApp(t, { rate: 0 });
   await fixture.call({ args: { email: "private-unsampled-marker@example.com" } });
-  await fixture.call({ name: "get_person_profile", args: { profile: "https://www.linkedin.com/in/private-unsampled-profile" } });
+  await fixture.call({ name: "enrichlayer_people_profile_enrich", args: { profile: "https://www.linkedin.com/in/private-unsampled-profile" } });
   assert.equal(sent.length, 2);
   assert.ok(sent.every((headers) => typeof headers.tracestate === "string"));
   for (const marker of ["private-unsampled-marker", "private-unsampled-profile"]) assert.equal(JSON.stringify(sent).includes(marker), false);
@@ -216,7 +216,7 @@ test("Metric: one tool call records one seconds histogram point with exactly the
   assert.equal(metric.descriptor.unit, "s");
   assert.equal(metric.dataPoints.length, 1);
   assert.deepEqual(metric.dataPoints[0].attributes, {
-    "mcp.method.name": "tools/call", "gen_ai.tool.name": "validate_email", [PREFIX + "entry"]: "/mcp",
+    "mcp.method.name": "tools/call", "gen_ai.tool.name": "enrichlayer_contact_validate", [PREFIX + "entry"]: "/mcp",
   });
   assert.equal(metric.dataPoints[0].value.count, 1);
   assert.ok(metric.dataPoints[0].value.sum >= 1.1);
@@ -230,7 +230,7 @@ test("Metric: failures add only the closed error.type label", async (t) => {
   await fixture.reader.forceFlush();
   const [metric] = fixture.metrics.getMetrics().flatMap((resource) => resource.scopeMetrics.flatMap((scope) => scope.metrics));
   assert.deepEqual(metric.dataPoints[0].attributes, {
-    "mcp.method.name": "tools/call", "gen_ai.tool.name": "validate_email", "error.type": "5xx", [PREFIX + "entry"]: "/mcp",
+    "mcp.method.name": "tools/call", "gen_ai.tool.name": "enrichlayer_contact_validate", "error.type": "5xx", [PREFIX + "entry"]: "/mcp",
   });
 });
 
@@ -239,7 +239,7 @@ test("call records aggregate every retry and API response in order and omit unkn
   const fixture = await telemetryApp(t, { retryDelaysMs: [0] });
   await fixture.call();
   assertRecord(toolSpans(await fixture.spans())[0], { cost: 2, ids: ["request-1", "request-2"] });
-  await fixture.telemetry.request(new Request(`${BASE_URL}/mcp`), () => fixture.telemetry.tool("validate_email", {}, "codex", async () => {
+  await fixture.telemetry.request(new Request(`${BASE_URL}/mcp`), () => fixture.telemetry.tool("enrichlayer_contact_validate", {}, "codex", async () => {
     fixture.telemetry.response({ creditCost: 2, requestId: "first" });
     fixture.telemetry.response({ creditCost: null, requestId: "second" });
     return { content: [] };
@@ -262,12 +262,12 @@ test("validation and unknown tools each receive one tool span without an API cal
 test("short lookup values cannot change product attribute names or closed product values", async (t) => {
   stubFetch(t, () => ({ body: [] }));
   const fixture = await telemetryApp(t);
-  for (const q of ["a", "mcp", "other", VERSION, "request", "1"]) await fixture.call({ name: "search_company_logos", args: { q } });
+  for (const q of ["a", "mcp", "other", VERSION, "request", "1"]) await fixture.call({ name: "enrichlayer_company_logo_search", args: { q } });
   const spans = toolSpans(await fixture.spans());
   assert.equal(spans.length, 6);
   spans.forEach((span, i) => {
-    assertRecord(span, { tool: "search_company_logos", ids: [`request-${i + 1}`] });
-    assert.equal(span.name, "tools/call search_company_logos");
+    assertRecord(span, { tool: "enrichlayer_company_logo_search", ids: [`request-${i + 1}`] });
+    assert.equal(span.name, "tools/call enrichlayer_company_logo_search");
   });
 });
 
@@ -321,7 +321,7 @@ test("MCP clientInfo takes precedence over the HTTP User-Agent", async (t) => {
       "io.modelcontextprotocol/clientInfo": { name: "cursor", version: "1.0.0" },
       "io.modelcontextprotocol/clientCapabilities": {},
     },
-    headers: { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "validate_email" },
+    headers: { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "enrichlayer_contact_validate" },
   });
   assertRecord(toolSpans(await fixture.spans())[0], { client: "cursor" });
 });
@@ -339,7 +339,7 @@ test("failure classification stays closed for API, interrupted, timeout, network
     [new Error("unexpected failure"), "error", "error"],
   ];
   for (const [error] of cases) {
-    await assert.rejects(fixture.telemetry.request(new Request(`${BASE_URL}/mcp`), () => fixture.telemetry.tool("validate_email", {}, "codex", () => {
+    await assert.rejects(fixture.telemetry.request(new Request(`${BASE_URL}/mcp`), () => fixture.telemetry.tool("enrichlayer_contact_validate", {}, "codex", () => {
       return fixture.telemetry.calls(async () => { throw error; })({ path: "/v3/email/validate", params: {} });
     })), error);
   }

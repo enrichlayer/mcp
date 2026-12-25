@@ -2,14 +2,14 @@ import type { ErrorReporter } from "./sentry.js";
 import type { HttpTelemetry } from "./telemetry-types.js";
 
 /**
- * Container runtimes default to a 10 s stop timeout before SIGKILL, so the whole
- * shutdown is held to one deadline below that. Requests in flight get the HTTP drain;
+ * The container needs a stop timeout of 30 s before SIGKILL, and the whole shutdown is
+ * held to one deadline below that. Requests in flight get the HTTP drain;
  * tool-call spans, the OTLP flush (`telemetry.ts`) and the Sentry flush (`sentry.ts`)
  * have their own smaller budgets inside the same deadline.
  */
-export const HTTP_DRAIN_MS = 4_000;
+export const HTTP_DRAIN_MS = 15_000;
 /** After this, the process exits whatever is still pending. */
-export const SHUTDOWN_DEADLINE_MS = 8_500;
+export const SHUTDOWN_DEADLINE_MS = 22_000;
 
 /** Error details can contain request URLs, so shutdown diagnostics use fixed names. */
 export async function settleShutdown(steps: readonly { name: string; run: () => unknown }[]): Promise<void> {

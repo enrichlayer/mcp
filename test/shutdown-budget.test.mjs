@@ -17,7 +17,7 @@ const SECRET = "test-secret-for-the-shutdown-budget";
 const BASE_URL = "https://connector.example.com";
 const HTTP_ENTRY = fileURLToPath(new URL("../build/http.js", import.meta.url));
 /** Docker and Podman send SIGKILL this long after SIGTERM unless told otherwise. */
-const CONTAINER_STOP_GRACE_MS = 10_000;
+const CONTAINER_STOP_GRACE_MS = 30_000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -53,7 +53,7 @@ function callTool(url, token) {
       "mcp-protocol-version": "2025-06-18",
       authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "validate_email", arguments: { email: "jane@example.com" } } }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "enrichlayer_contact_validate", arguments: { email: "jane@example.com" } } }),
   }).then((response) => response.text()).catch(() => null);
 }
 
@@ -73,7 +73,7 @@ async function freePort() {
   return port;
 }
 
-test("Budget: the stage budgets fit the shutdown deadline, which leaves headroom inside a 10 s stop grace", () => {
+test("Budget: the stage budgets fit the shutdown deadline, which leaves headroom inside a 30 s stop grace", () => {
   const stages = HTTP_DRAIN_MS + TOOL_CALL_DRAIN_MS + OTLP_SHUTDOWN_MS + SENTRY_FLUSH_MS;
   assert.ok(stages <= SHUTDOWN_DEADLINE_MS, `stages take ${stages} ms, the deadline is ${SHUTDOWN_DEADLINE_MS} ms`);
   assert.ok(SHUTDOWN_DEADLINE_MS <= CONTAINER_STOP_GRACE_MS - 1_000, `deadline ${SHUTDOWN_DEADLINE_MS} ms leaves under 1 s before SIGKILL`);

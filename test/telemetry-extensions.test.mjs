@@ -46,7 +46,7 @@ test("Extra modules: a module's processor receives every call at rate zero and i
   assert.deepEqual(sink.rows, []);
   await fixture.telemetry.shutdown();
   assert.deepEqual(sink.calls, ["forceFlush", "shutdown"]);
-  assert.deepEqual(sink.rows, [1, 2, 3].map((id) => ({ tool: "validate_email", ids: [`request-${id}`] })));
+  assert.deepEqual(sink.rows, [1, 2, 3].map((id) => ({ tool: "enrichlayer_contact_validate", ids: [`request-${id}`] })));
   assert.equal(toolSpans(fixture.exporter.getFinishedSpans()).length, 0);
   assert.deepEqual(sink.context, { serviceName: "enrichlayer-mcp-v3", serviceVersion: sink.context.serviceVersion });
   assert.equal(typeof sink.context.serviceVersion, "string");
@@ -192,7 +192,7 @@ export default () => ({
   } });
   pending.on("error", () => {});
   pending.on("response", (response) => response.resume());
-  pending.end(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "validate_email", arguments: { email: "test@example.com" } } }));
+  pending.end(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "enrichlayer_contact_validate", arguments: { email: "test@example.com" } } }));
   await delay(300);
   const stop = createStopHandler(server.shutdown, fixture.telemetry, { flush: async () => { log.push("sentry"); return true; } });
   await stop();

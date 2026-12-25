@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BASE_URL, PREFIX, stubFetch, telemetryApp, toolSpans } from "./telemetry-helpers.mjs";
 
-const JSON_RPC = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "validate_email", arguments: { email: "test@example.com" } } });
+const JSON_RPC = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "enrichlayer_contact_validate", arguments: { email: "test@example.com" } } });
 const MARKERS = ["Zorblat", "Quenby", "Wexcombe Analytics", "Ostrander"];
 const FILTERS = {
   firstName: "Zorblat",
@@ -61,10 +61,10 @@ test("a trusted browser origin with a token still gets one tool-call span", asyn
   assert.equal(toolSpans(await fixture.spans()).length, 1);
 });
 
-test("search_people filters reach no span, span event or metric label", async (t) => {
+test("enrichlayer_people_search filters reach no span, span event or metric label", async (t) => {
   const requests = stubFetch(t, () => ({ body: { data: [], totalCount: 0 }, headers: FREE_RESULTS }));
   const fixture = await telemetryApp(t);
-  await fixture.call({ name: "search_people", args: { filters: FILTERS, pageSize: 1 } });
+  await fixture.call({ name: "enrichlayer_people_search", args: { filters: FILTERS, pageSize: 1 } });
   await fixture.reader.forceFlush();
   const spans = await fixture.spans();
   const serialized = JSON.stringify({
@@ -74,16 +74,16 @@ test("search_people filters reach no span, span event or metric label", async (t
   assert.equal(requests.length, 1);
   for (const marker of MARKERS) assert.equal(serialized.includes(marker), false, marker);
   const [span] = toolSpans(spans);
-  assert.equal(span.attributes[PREFIX + "tool"], "search_people");
+  assert.equal(span.attributes[PREFIX + "tool"], "enrichlayer_people_search");
   assert.equal(span.attributes[PREFIX + "status_class"], "ok");
   assert.equal(span.attributes[PREFIX + "credit_cost"], 0);
   assert.deepEqual(span.attributes[PREFIX + "request_ids"], ["request-1"]);
 });
 
-test("search_people records only the closed attribute names, with no trace of the free results", async (t) => {
+test("enrichlayer_people_search records only the closed attribute names, with no trace of the free results", async (t) => {
   stubFetch(t, () => ({ body: { data: [], totalCount: 0 }, headers: FREE_RESULTS }));
   const fixture = await telemetryApp(t);
-  await fixture.call({ name: "search_people", args: { filters: FILTERS } });
+  await fixture.call({ name: "enrichlayer_people_search", args: { filters: FILTERS } });
   const [span] = toolSpans(await fixture.spans());
   assert.deepEqual(Object.keys(span.attributes).sort(), [
     PREFIX + "client", PREFIX + "credit_cost", PREFIX + "duration_ms", PREFIX + "entry",
@@ -92,14 +92,14 @@ test("search_people records only the closed attribute names, with no trace of th
   ]);
 });
 
-test("a search_people answer that says the free results are used up is a 4xx call record without filters", async (t) => {
+test("a enrichlayer_people_search answer that says the free results are used up is a 4xx call record without filters", async (t) => {
   stubFetch(t, () => ({
     status: 429,
     body: { description: "No free results left for Zorblat Quenby" },
     headers: { ...FREE_RESULTS, "x-enrichlayer-free-results-remaining": "0" },
   }));
   const fixture = await telemetryApp(t);
-  const result = await fixture.call({ name: "search_people", args: { filters: FILTERS } });
+  const result = await fixture.call({ name: "enrichlayer_people_search", args: { filters: FILTERS } });
   const spans = await fixture.spans();
   const [span] = toolSpans(spans);
   assert.equal(result.result.isError, true);
@@ -109,11 +109,11 @@ test("a search_people answer that says the free results are used up is a 4xx cal
   for (const marker of MARKERS) assert.equal(JSON.stringify(spans.map((item) => [item.name, item.attributes, item.events])).includes(marker), false, marker);
 });
 
-test("a search_people failure sent to Sentry carries none of the filter values", async (t) => {
+test("a enrichlayer_people_search failure sent to Sentry carries none of the filter values", async (t) => {
   const envelopes = [];
   stubFetch(t, () => ({ status: 503, body: { description: "Search failed for Zorblat Quenby at Wexcombe Analytics as Ostrander" } }));
   const fixture = await telemetryApp(t, { sentry: { dsn: "https://public@localhost/1", transport: SENTRY_TRANSPORT(envelopes) } });
-  const result = await fixture.call({ name: "search_people", args: { filters: FILTERS } });
+  const result = await fixture.call({ name: "enrichlayer_people_search", args: { filters: FILTERS } });
   await fixture.telemetry.reporter.flush();
   const events = sentryEvents(envelopes);
   assert.equal(result.result.isError, true);
@@ -121,10 +121,10 @@ test("a search_people failure sent to Sentry carries none of the filter values",
   for (const marker of MARKERS) assert.equal(JSON.stringify(events).includes(marker), false, marker);
 });
 
-test("a local refusal of search_people makes a 4xx call record with no API request and no filter values", async (t) => {
+test("a local refusal of enrichlayer_people_search makes a 4xx call record with no API request and no filter values", async (t) => {
   const requests = stubFetch(t);
   const fixture = await telemetryApp(t);
-  const result = await fixture.call({ name: "search_people", args: { filters: FILTERS, enrich: { workEmail: "include" } } });
+  const result = await fixture.call({ name: "enrichlayer_people_search", args: { filters: FILTERS, enrich: { workEmail: "include" } } });
   const spans = await fixture.spans();
   const [span] = toolSpans(spans);
   assert.equal(result.result.isError, true);
@@ -152,4 +152,15 @@ test("a charged 5xx is not retried and is recorded once with its cost", async (t
   assert.equal(requests.length, 1);
   assert.equal(span.attributes[PREFIX + "credit_cost"], 2);
   assert.deepEqual(span.attributes[PREFIX + "request_ids"], ["request-1"]);
+});
+
+test("a call with an old tool name is recorded once, under the new name", async (t) => {
+  stubFetch(t, () => ({ body: { emailStatus: "valid" }, headers: { "X-EnrichLayer-Request-ID": "request-1", "X-EnrichLayer-Credit-Cost": "1" } }));
+  const fixture = await telemetryApp(t);
+
+  const result = await fixture.call({ name: "validate_email", args: { email: "test@example.com" } });
+
+  const spans = toolSpans(await fixture.spans());
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(spans.map((span) => span.attributes[PREFIX + "tool"]), ["enrichlayer_contact_validate"]);
 });

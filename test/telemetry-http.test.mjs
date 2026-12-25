@@ -8,7 +8,7 @@ test("AC2 HTTP: real email and LinkedIn fetch URL records contain no lookup mark
   t.after(api.close);
   const fixture = await telemetryApp(t, { apiUrl: api.url });
   await fixture.call({ args: { email: "private-fetch-email@example.com" } });
-  await fixture.call({ name: "get_person_profile", args: { profile: "https://www.linkedin.com/in/private-fetch-profile" } });
+  await fixture.call({ name: "enrichlayer_people_profile_enrich", args: { profile: "https://www.linkedin.com/in/private-fetch-profile" } });
   assert.equal(api.requests.length, 2);
   assert.equal(api.requests[0].query.email, "private-fetch-email@example.com");
   assert.equal(api.requests[1].query.profile, "https://www.linkedin.com/in/private-fetch-profile");

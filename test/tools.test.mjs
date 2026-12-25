@@ -6,15 +6,16 @@ import { postsPage } from "./big-answers.mjs";
 import { connectMcp, headers, startApi, testClient } from "./helpers.mjs";
 
 const TOOL_NAMES = [
-  "get_person_profile",
-  "get_company_profile",
-  "get_company_posts",
-  "search_companies",
-  "search_people",
-  "search_company_logos",
-  "find_work_emails",
-  "validate_email",
-  "get_credit_balance",
+  "enrichlayer_people_profile_enrich",
+  "enrichlayer_company_enrich",
+  "enrichlayer_company_posts",
+  "enrichlayer_company_search",
+  "enrichlayer_people_search",
+  "enrichlayer_company_logo_search",
+  "enrichlayer_work_contact_find",
+  "enrichlayer_contact_validate",
+  "enrichlayer_credits_check",
+  "enrichlayer_rate_limits_check",
 ];
 const PERSON = {
   fullName: "Jane Example",
@@ -31,22 +32,22 @@ async function setup(t, respond) {
   return { api, client: mcp.client };
 }
 
-test("lists the nine v3 tools and get_more as read-only, with input and output schemas", async (t) => {
+test("lists the ten v3 tools and enrichlayer_results_more as read-only, with input and output schemas", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
 
-  assert.deepEqual(tools.map((tool) => tool.name).sort(), [...TOOL_NAMES, "get_more"].sort());
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), [...TOOL_NAMES, "enrichlayer_results_more"].sort());
   for (const tool of tools) {
     assert.equal(tool.annotations.readOnlyHint, true);
     assert.equal(tool.inputSchema.type, "object");
     assert.doesNotMatch(tool.description, /\bcredits? (each|per)\b|\$\d/);
     const fields = Object.keys(tool.outputSchema.properties).sort();
-    if (tool.name === "get_more") {
+    if (tool.name === "enrichlayer_results_more") {
       assert.deepEqual(Object.keys(tool.inputSchema.properties), ["cursor"]);
       assert.deepEqual(fields, ["changed", "chars", "creditCost", "from", "items", "list", "more", "nextCursor", "note", "path", "requestId", "restartCursor", "text"]);
     } else {
-      assert.deepEqual(fields, tool.name === "search_people" ? ["creditCost", "data", "freeResults", "more", "note", "requestId"] : ["creditCost", "data", "more", "note", "requestId"]);
+      assert.deepEqual(fields, tool.name === "enrichlayer_people_search" ? ["creditCost", "data", "freeResults", "more", "note", "requestId"] : ["creditCost", "data", "more", "note", "requestId"]);
     }
   }
 });
@@ -57,18 +58,22 @@ test("the person tools say where to read about data sources, legal basis and opt
   const { tools } = await client.listTools();
   const description = (name) => tools.find((tool) => tool.name === name).description;
   const links = "Data sources and legal basis: https://enrichlayer.com/privacy-policy. Opt-out: https://enrichlayer.com/trust-center.";
-  for (const name of ["get_person_profile", "find_work_emails"]) assert.ok(description(name).includes(links), name);
-  assert.ok(description("get_person_profile").includes("Phone numbers, personal emails and recent posts are left out unless requested."));
+  for (const name of ["enrichlayer_people_profile_enrich", "enrichlayer_work_contact_find"]) assert.ok(description(name).includes(links), name);
+  assert.match(description("enrichlayer_work_contact_find"), /It returns work email addresses only, not phone numbers\./);
+  assert.match(description("enrichlayer_contact_validate"), /It does not check phone numbers\./);
+  assert.ok(description("enrichlayer_people_profile_enrich").includes(
+    "Contact details are returned only when requested: work email, personal email and phone numbers (which can include mobile numbers). So are recent posts.",
+  ));
 });
 
-test("get_company_posts, whose pages are free, does not say that a page read with get_more is charged, as get_company_profile does", async (t) => {
+test("enrichlayer_company_posts, whose pages are free, does not say that a page read with enrichlayer_results_more is charged, as enrichlayer_company_enrich does", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
 
   const description = (name) => tools.find((tool) => tool.name === name).description;
   assert.deepEqual(
-    [description("get_company_posts").includes("is charged"), description("get_company_profile").includes("is charged")],
+    [description("enrichlayer_company_posts").includes("is charged"), description("enrichlayer_company_enrich").includes("is charged")],
     [false, true],
   );
 });
@@ -79,17 +84,17 @@ test("fields with no value are left out of data, in the structured result and in
     headers: headers(1, "req-16"),
   }));
 
-  const result = await client.callTool({ name: "validate_email", arguments: { email: "jane@example.com" } });
+  const result = await client.callTool({ name: "enrichlayer_contact_validate", arguments: { email: "jane@example.com" } });
 
   assert.deepEqual(result.structuredContent, { data: { emailStatus: "valid", company: { name: "Example" } }, creditCost: 1, requestId: "req-16" });
   assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
 });
 
-test("validate_email refuses text that is not something@something before the API is called", async (t) => {
+test("enrichlayer_contact_validate refuses text that is not something@something before the API is called", async (t) => {
   const { api, client } = await setup(t, () => ({ body: {} }));
 
   for (const email of ["not-an-email", "@", "jane@", "@example.com", "not an @ email"]) {
-    const result = await client.callTool({ name: "validate_email", arguments: { email } });
+    const result = await client.callTool({ name: "enrichlayer_contact_validate", arguments: { email } });
 
     assert.equal(result.isError, true, email);
     assert.equal(result.content[0].text, "`email` must be an email address, such as jane@example.com. Nothing was looked up or charged.");
@@ -102,7 +107,7 @@ test("a profile names in `note` the requested sections that returned nothing, an
   const { client } = await setup(t, () => ({ body: person, headers: headers(1, "req-20") }));
 
   const result = await client.callTool({
-    name: "get_person_profile",
+    name: "enrichlayer_people_profile_enrich",
     arguments: { profile: "jane-example", workEmail: "include", personalEmail: "include", phoneNumber: "include", careerInsight: "include" },
   });
 
@@ -118,7 +123,7 @@ test("a company names in `note` a requested section that returned nothing", asyn
   const { client } = await setup(t, () => ({ body: { name: "Example Corp", funding: { rounds: [] }, exits: [{ name: "Exit" }] }, headers: headers(1, "req-21") }));
 
   const result = await client.callTool({
-    name: "get_company_profile",
+    name: "enrichlayer_company_enrich",
     arguments: { url: "https://www.linkedin.com/company/example-corp", funding: "include", exits: "include" },
   });
 
@@ -134,8 +139,8 @@ test("`socialLink` that found only the profile's own URL, which every such answe
   }));
   const args = { profile: "jane-example", socialLink: "include" };
 
-  const none = await client.callTool({ name: "get_person_profile", arguments: args });
-  const found = await client.callTool({ name: "get_person_profile", arguments: args });
+  const none = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: args });
+  const found = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: args });
 
   assert.equal(none.structuredContent.note, "These requested sections returned nothing: `socialLink`.");
   assert.equal(found.structuredContent.note, undefined);
@@ -149,8 +154,8 @@ test("`funding` with only the summary counts that `extra` adds is named in `note
   }));
   const args = { url: "https://www.linkedin.com/company/example-corp", funding: "include", extra: "include" };
 
-  const counts = await client.callTool({ name: "get_company_profile", arguments: args });
-  const lastRound = await client.callTool({ name: "get_company_profile", arguments: args });
+  const counts = await client.callTool({ name: "enrichlayer_company_enrich", arguments: args });
+  const lastRound = await client.callTool({ name: "enrichlayer_company_enrich", arguments: args });
 
   assert.equal(counts.structuredContent.note, "These requested sections returned nothing: `funding`.");
   assert.equal(lastRound.structuredContent.note, "These requested sections returned nothing: `extra`.");
@@ -162,16 +167,16 @@ test("the `phoneNumber` parameter says that the numbers have no line type and ma
   const { tools } = await client.listTools();
 
   assert.equal(
-    tools.find((tool) => tool.name === "get_person_profile").inputSchema.properties.phoneNumber.description,
+    tools.find((tool) => tool.name === "enrichlayer_people_profile_enrich").inputSchema.properties.phoneNumber.description,
     "Include phone numbers, returned in the `contactInformation.phoneNumbers` section. The numbers have no line type and may include mobile numbers. Default: exclude.",
   );
 });
 
-test("get_person_profile returns the answer, the cost and the request id, also as JSON text", async (t) => {
+test("enrichlayer_people_profile_enrich returns the answer, the cost and the request id, also as JSON text", async (t) => {
   const { api, client } = await setup(t, () => ({ body: PERSON, headers: headers(1, "req-10") }));
 
   const result = await client.callTool({
-    name: "get_person_profile",
+    name: "enrichlayer_people_profile_enrich",
     arguments: { profile: "https://linkedin.com/in/jane/", workEmail: "include" },
   });
 
@@ -181,11 +186,11 @@ test("get_person_profile returns the answer, the cost and the request id, also a
   assert.deepEqual(api.requests[0].query, { profile: "https://linkedin.com/in/jane/", workEmail: "include" });
 });
 
-test("get_person_profile asks for exactly one identifier before calling the API", async (t) => {
+test("enrichlayer_people_profile_enrich asks for exactly one identifier before calling the API", async (t) => {
   const { api, client } = await setup(t, () => ({ body: PERSON }));
 
-  const two = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane", email: "jane@example.com" } });
-  const none = await client.callTool({ name: "get_person_profile", arguments: { workEmail: "include" } });
+  const two = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane", email: "jane@example.com" } });
+  const none = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { workEmail: "include" } });
 
   assert.equal(two.isError, true);
   assert.equal(two.content[0].text, "Pass exactly one of profile, personId, email, twitter, facebook, github — got profile, email.");
@@ -194,30 +199,53 @@ test("get_person_profile asks for exactly one identifier before calling the API"
   assert.equal(api.requests.length, 0);
 });
 
-test("find_work_emails asks for a name and a domain before calling the API", async (t) => {
+test("enrichlayer_company_enrich looks a company up by its domain", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: { name: "Example Corp" }, headers: headers(1, "req-d1") }));
+
+  const result = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { domain: "example.com" } });
+
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(result.structuredContent, { data: { name: "Example Corp" }, creditCost: 1, requestId: "req-d1" });
+  assert.deepEqual([api.requests[0].path, api.requests[0].query], ["/v3/company", { domain: "example.com" }]);
+});
+
+test("enrichlayer_company_enrich asks for exactly one of url and domain before calling the API", async (t) => {
   const { api, client } = await setup(t, () => ({ body: {} }));
 
-  const result = await client.callTool({ name: "find_work_emails", arguments: { full_name: "Jane Example" } });
+  const two = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: "https://www.linkedin.com/company/example-corp", domain: "example.com" } });
+  const none = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { funding: "include" } });
+
+  assert.equal(two.isError, true);
+  assert.equal(two.content[0].text, "Pass exactly one of url, domain — got url, domain.");
+  assert.equal(none.isError, true);
+  assert.equal(none.content[0].text, "Pass exactly one of url, domain.");
+  assert.equal(api.requests.length, 0);
+});
+
+test("enrichlayer_work_contact_find asks for a name and a domain before calling the API", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: {} }));
+
+  const result = await client.callTool({ name: "enrichlayer_work_contact_find", arguments: { full_name: "Jane Example" } });
 
   assert.equal(result.isError, true);
   assert.equal(result.content[0].text, "Pass full_name, or first_name and/or last_name, together with domain.");
   assert.equal(api.requests.length, 0);
 });
 
-test("search_companies returns the list of matches in data", async (t) => {
+test("enrichlayer_company_search returns the list of matches in data", async (t) => {
   const matches = [{ companyName: "Example Inc", linkedinUrl: "https://linkedin.com/company/example/" }];
   const { api, client } = await setup(t, () => ({ body: matches, headers: headers(1, "req-11") }));
 
-  const result = await client.callTool({ name: "search_companies", arguments: { q: "example" } });
+  const result = await client.callTool({ name: "enrichlayer_company_search", arguments: { q: "example" } });
 
   assert.deepEqual(result.structuredContent.data, matches);
   assert.equal(api.requests[0].path, "/v3/company/search");
 });
 
-test("get_credit_balance asks /v3/credit-balance with no parameters and returns the balance and the cost of 0", async (t) => {
+test("enrichlayer_credits_check asks /v3/credit-balance with no parameters and returns the balance and the cost of 0", async (t) => {
   const { api, client } = await setup(t, () => ({ body: { creditBalance: 1200 }, headers: headers(0, "req-30") }));
 
-  const result = await client.callTool({ name: "get_credit_balance", arguments: {} });
+  const result = await client.callTool({ name: "enrichlayer_credits_check", arguments: {} });
 
   assert.equal(result.isError, undefined);
   assert.deepEqual(result.structuredContent, { data: { creditBalance: 1200 }, creditCost: 0, requestId: "req-30" });
@@ -225,27 +253,65 @@ test("get_credit_balance asks /v3/credit-balance with no parameters and returns 
   assert.deepEqual([api.requests[0].method, api.requests[0].path, api.requests[0].query], ["GET", "/v3/credit-balance", {}]);
 });
 
-test("get_credit_balance returns a balance of 0", async (t) => {
+test("enrichlayer_credits_check returns a balance of 0", async (t) => {
   const { client } = await setup(t, () => ({ body: { creditBalance: 0 }, headers: headers(0, "req-31") }));
 
-  const result = await client.callTool({ name: "get_credit_balance", arguments: {} });
+  const result = await client.callTool({ name: "enrichlayer_credits_check", arguments: {} });
 
   assert.deepEqual(result.structuredContent.data, { creditBalance: 0 });
 });
 
-test("get_credit_balance says that it is free and that the balance can lag, and takes no parameters", async (t) => {
+test("enrichlayer_credits_check says that it is free and that the balance can lag, and takes no parameters", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
 
-  const tool = tools.find((candidate) => candidate.name === "get_credit_balance");
+  const tool = tools.find((candidate) => candidate.name === "enrichlayer_credits_check");
   assert.ok(tool.description.includes("The call is free"));
   assert.ok(tool.description.includes("can lag behind the latest calls by a few seconds to a few minutes"));
   assert.equal(tool.description.includes("is charged"), false);
   assert.deepEqual(tool.inputSchema.properties, {});
 });
 
-test("get_company_posts asks /v3/company/posts for the page that was asked for and returns it", async (t) => {
+test("enrichlayer_rate_limits_check asks /v3/limits with no parameters and returns the limits, the balance and the cost of 0", async (t) => {
+  const limits = {
+    requests: { requestsPerMinute: 300, limit: 1500, remaining: 1487, reset: 1798000200, windowSeconds: 300 },
+    personSearch: { requestsPerMinute: 20, limit: 20, remaining: 20, reset: 1798000020, windowSeconds: 60 },
+    creditBalance: 1200,
+  };
+  const { api, client } = await setup(t, () => ({ body: limits, headers: headers(0, "req-40") }));
+
+  const result = await client.callTool({ name: "enrichlayer_rate_limits_check", arguments: {} });
+
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(result.structuredContent, { data: limits, creditCost: 0, requestId: "req-40" });
+  assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+  assert.deepEqual([api.requests[0].method, api.requests[0].path, api.requests[0].query], ["GET", "/v3/limits", {}]);
+});
+
+test("enrichlayer_rate_limits_check leaves out a limit the account does not have and keeps a count of 0", async (t) => {
+  const personSearch = { requestsPerMinute: 20, limit: 20, remaining: 0, reset: 1798000020, windowSeconds: 60 };
+  const { client } = await setup(t, () => ({ body: { requests: null, personSearch, creditBalance: 0 }, headers: headers(0, "req-41") }));
+
+  const result = await client.callTool({ name: "enrichlayer_rate_limits_check", arguments: {} });
+
+  assert.deepEqual(result.structuredContent.data, { personSearch, creditBalance: 0 });
+});
+
+test("enrichlayer_rate_limits_check says that it is free, that a limit the account does not have is left out, and takes no parameters", async (t) => {
+  const { client } = await setup(t, () => ({ body: {} }));
+
+  const { tools } = await client.listTools();
+
+  const tool = tools.find((candidate) => candidate.name === "enrichlayer_rate_limits_check");
+  assert.ok(tool.description.includes("The call is free"));
+  assert.ok(tool.description.includes("does not count against any limit"));
+  assert.ok(tool.description.includes("a limit the account does not have is left out"));
+  assert.equal(tool.description.includes("is charged"), false);
+  assert.deepEqual(tool.inputSchema.properties, {});
+});
+
+test("enrichlayer_company_posts asks /v3/company/posts for the page that was asked for and returns it", async (t) => {
   const url = "https://www.linkedin.com/company/example-corp";
   const page = {
     posts: [{ title: "Example Corp is hiring", url: "https://www.linkedin.com/feed/update/urn:li:activity:7000000000000000051", publishedDate: "2026-12-01", likes: 12, comments: 3 }],
@@ -255,7 +321,7 @@ test("get_company_posts asks /v3/company/posts for the page that was asked for a
   };
   const { api, client } = await setup(t, () => ({ body: page, headers: headers(0, "req-17") }));
 
-  const result = await client.callTool({ name: "get_company_posts", arguments: { url, page: 2, pageSize: 50 } });
+  const result = await client.callTool({ name: "enrichlayer_company_posts", arguments: { url, page: 2, pageSize: 50 } });
 
   assert.equal(result.isError, undefined);
   assert.deepEqual(result.structuredContent, { data: page, creditCost: 0, requestId: "req-17" });
@@ -264,17 +330,17 @@ test("get_company_posts asks /v3/company/posts for the page that was asked for a
   assert.deepEqual(api.requests[0].query, { url, page: "2", pageSize: "50" });
 });
 
-test("get_company_posts with only `url` asks for a page of 25 posts, which fits in one answer, and its `pageSize` says so", async (t) => {
+test("enrichlayer_company_posts with only `url` asks for a page of 25 posts, which fits in one answer, and its `pageSize` says so", async (t) => {
   const url = "https://www.linkedin.com/company/example-corp";
   const page = postsPage({ posts: 25 });
   const { api, client } = await setup(t, () => ({ body: page, headers: headers(0, "req-19") }));
 
-  const result = await client.callTool({ name: "get_company_posts", arguments: { url } });
+  const result = await client.callTool({ name: "enrichlayer_company_posts", arguments: { url } });
   const { tools } = await client.listTools();
 
   assert.deepEqual(api.requests[0].query, { url, pageSize: "25" });
   assert.deepEqual(result.structuredContent, { data: page, creditCost: 0, requestId: "req-19" });
-  const tool = tools.find((one) => one.name === "get_company_posts");
+  const tool = tools.find((one) => one.name === "enrichlayer_company_posts");
   assert.equal(tool.inputSchema.properties.pageSize.description, "Posts per page, from 1 to 100. Default: 25.");
   assert.ok(tool.description.includes("`pageSize` is from 1 to 100, and 25 when left out"));
 });
@@ -286,7 +352,7 @@ test("a company page the posts archive does not know comes back as the usual not
     headers: headers(0, "req-18"),
   }));
 
-  const result = await client.callTool({ name: "get_company_posts", arguments: { url: "https://www.linkedin.com/company/unknown-corp" } });
+  const result = await client.callTool({ name: "enrichlayer_company_posts", arguments: { url: "https://www.linkedin.com/company/unknown-corp" } });
 
   assert.equal(result.isError, true);
   assert.equal(
@@ -295,16 +361,16 @@ test("a company page the posts archive does not know comes back as the usual not
   );
 });
 
-test("get_company_posts refuses maxAgeSeconds before the API is called", async (t) => {
+test("enrichlayer_company_posts refuses maxAgeSeconds before the API is called", async (t) => {
   const { api, client } = await setup(t, () => ({ body: {} }));
 
   const result = await client.callTool({
-    name: "get_company_posts",
+    name: "enrichlayer_company_posts",
     arguments: { url: "https://www.linkedin.com/company/example-corp", maxAgeSeconds: 0 },
   });
 
   assert.equal(result.isError, true);
-  assert.equal(result.content[0].text, "`maxAgeSeconds` is not a parameter of get_company_posts. Nothing was looked up or charged.");
+  assert.equal(result.content[0].text, "`maxAgeSeconds` is not a parameter of enrichlayer_company_posts. Nothing was looked up or charged.");
   assert.equal(api.requests.length, 0);
 });
 
@@ -315,7 +381,7 @@ test("a rejected key comes back as a tool error that names ENRICHLAYER_API_KEY",
     headers: headers(0, "req-12"),
   }));
 
-  const result = await client.callTool({ name: "validate_email", arguments: { email: "jane@example.com" } });
+  const result = await client.callTool({ name: "enrichlayer_contact_validate", arguments: { email: "jane@example.com" } });
 
   assert.equal(result.isError, true);
   assert.equal(
@@ -333,7 +399,7 @@ test("a key with a line break inside never reaches the tool result or the networ
     await api.close();
   });
 
-  const result = await mcp.client.callTool({ name: "validate_email", arguments: { email: "jane@example.com" } });
+  const result = await mcp.client.callTool({ name: "enrichlayer_contact_validate", arguments: { email: "jane@example.com" } });
 
   assert.equal(result.isError, true);
   assert.equal(
@@ -351,7 +417,7 @@ test("an answer cut off after the headers keeps the cost, the request id and the
     dropAfterBody: true,
   }));
 
-  const result = await client.callTool({ name: "validate_email", arguments: { email: "jane@example.com" } });
+  const result = await client.callTool({ name: "enrichlayer_contact_validate", arguments: { email: "jane@example.com" } });
 
   assert.equal(result.isError, true);
   assert.equal(
@@ -368,7 +434,7 @@ test("a 409 tells how old the cached copy is and how to accept it", async (t) =>
     headers: headers(0, "req-13"),
   }));
 
-  const result = await client.callTool({ name: "get_company_profile", arguments: { url: "https://linkedin.com/company/example/", maxAgeSeconds: 60 } });
+  const result = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: "https://linkedin.com/company/example/", maxAgeSeconds: 60 } });
 
   assert.equal(result.isError, true);
   assert.equal(
@@ -391,8 +457,8 @@ test("a 403 for missing credits says to top up, other 403s say the key cannot us
     headers: headers(0, "req-14"),
   }));
 
-  const credits = await client.callTool({ name: "validate_email", arguments: { email: "credits@example.com" } });
-  const suspended = await client.callTool({ name: "validate_email", arguments: { email: "jane@example.com" } });
+  const credits = await client.callTool({ name: "enrichlayer_contact_validate", arguments: { email: "credits@example.com" } });
+  const suspended = await client.callTool({ name: "enrichlayer_contact_validate", arguments: { email: "jane@example.com" } });
 
   assert.equal(
     credits.content[0].text,
@@ -407,7 +473,7 @@ test("a 403 for missing credits says to top up, other 403s say the key cannot us
 test("calls through MCP name the client in the user agent", async (t) => {
   const { api, client } = await setup(t, () => ({ body: {} }));
 
-  await client.callTool({ name: "validate_email", arguments: { email: "jane@example.com" } });
+  await client.callTool({ name: "enrichlayer_contact_validate", arguments: { email: "jane@example.com" } });
 
   assert.match(api.requests[0].headers["user-agent"], /^enrichlayer-mcp-v3\/\d+\.\d+\.\d+ \(test-client\)$/);
 });
@@ -416,14 +482,14 @@ test("a parameter the 0.3.0 contract renamed is refused before the API is called
   const { api, client } = await setup(t, () => ({ body: {} }));
 
   const result = await client.callTool({
-    name: "get_company_profile",
+    name: "enrichlayer_company_enrich",
     arguments: { url: "https://www.linkedin.com/company/example-corp", fundingData: "include", exitData: "include" },
   });
 
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "`fundingData` and `exitData` are not parameters of get_company_profile; `fundingData` is now `funding` and `exitData` is now `exits`. Nothing was looked up or charged.",
+    "`fundingData` and `exitData` are not parameters of enrichlayer_company_enrich; `fundingData` is now `funding` and `exitData` is now `exits`. Nothing was looked up or charged.",
   );
   assert.equal(api.requests.length, 0);
 });
@@ -431,10 +497,10 @@ test("a parameter the 0.3.0 contract renamed is refused before the API is called
 test("an unknown parameter is refused before the API is called", async (t) => {
   const { api, client } = await setup(t, () => ({ body: PERSON }));
 
-  const result = await client.callTool({ name: "get_person_profile", arguments: { profile: "jane", summary: "include" } });
+  const result = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane", summary: "include" } });
 
   assert.equal(result.isError, true);
-  assert.equal(result.content[0].text, "`summary` is not a parameter of get_person_profile. Nothing was looked up or charged.");
+  assert.equal(result.content[0].text, "`summary` is not a parameter of enrichlayer_people_profile_enrich. Nothing was looked up or charged.");
   assert.equal(api.requests.length, 0);
 });
 
@@ -442,12 +508,12 @@ test("a parameter named like an Object.prototype key is refused before the API i
   const { api, client } = await setup(t, () => ({ body: {} }));
 
   const result = await client.callTool({
-    name: "get_company_profile",
+    name: "enrichlayer_company_enrich",
     arguments: { url: "https://www.linkedin.com/company/example-corp", toString: "include" },
   });
 
   assert.equal(result.isError, true);
-  assert.equal(result.content[0].text, "`toString` is not a parameter of get_company_profile. Nothing was looked up or charged.");
+  assert.equal(result.content[0].text, "`toString` is not a parameter of enrichlayer_company_enrich. Nothing was looked up or charged.");
   assert.equal(api.requests.length, 0);
 });
 
@@ -465,14 +531,14 @@ const FREE_RESULTS_HEADERS = {
   "X-EnrichLayer-Free-Results-Reset": "1000000",
 };
 
-test("search_people sends a POST with its arguments as the JSON body and returns the compacted answer with the free results", async (t) => {
+test("enrichlayer_people_search sends a POST with its arguments as the JSON body and returns the compacted answer with the free results", async (t) => {
   const { api, client } = await setup(t, () => ({
     body: { results: [TEASER], totalCount: 41, totalCountRelation: "eq", nextToken: "tok-2" },
     headers: { ...headers(0, "req-s1"), ...FREE_RESULTS_HEADERS },
   }));
 
   const result = await client.callTool({
-    name: "search_people",
+    name: "enrichlayer_people_search",
     arguments: { filters: { currentRole: { title: "head of talent", company: { domain: ["example.com"] } } }, pageSize: 1 },
   });
 
@@ -503,40 +569,40 @@ test("search_people sends a POST with its arguments as the JSON body and returns
   assert.equal(request.body, '{"filters":{"currentRole":{"title":"head of talent","company":{"domain":["example.com"]}}},"pageSize":1}');
 });
 
-test("search_people with pageSize 0 returns the count and leaves out the empty results", async (t) => {
+test("enrichlayer_people_search with pageSize 0 returns the count and leaves out the empty results", async (t) => {
   const { client } = await setup(t, () => ({
     body: { results: [], totalCount: 7, totalCountRelation: "gte", nextToken: null },
     headers: headers(0, "req-s2"),
   }));
 
-  const result = await client.callTool({ name: "search_people", arguments: { filters: { firstName: "jane" }, pageSize: 0 } });
+  const result = await client.callTool({ name: "enrichlayer_people_search", arguments: { filters: { firstName: "jane" }, pageSize: 0 } });
 
   assert.deepEqual(result.structuredContent, { data: { totalCount: 7, totalCountRelation: "gte" }, creditCost: 0, requestId: "req-s2" });
 });
 
-test("search_people refuses enrich by name before the API is called", async (t) => {
+test("enrichlayer_people_search refuses enrich by name before the API is called", async (t) => {
   const { api, client } = await setup(t, () => ({ body: {} }));
 
-  const result = await client.callTool({ name: "search_people", arguments: { filters: { firstName: "jane" }, enrich: { workEmail: "include" } } });
+  const result = await client.callTool({ name: "enrichlayer_people_search", arguments: { filters: { firstName: "jane" }, enrich: { workEmail: "include" } } });
 
   assert.equal(result.isError, true);
-  assert.equal(result.content[0].text, "`enrich` is not a parameter of search_people. Nothing was looked up or charged.");
+  assert.equal(result.content[0].text, "`enrich` is not a parameter of enrichlayer_people_search. Nothing was looked up or charged.");
   assert.equal(api.requests.length, 0);
 });
 
-test("search_people refuses a pageSize above 25 before the API is called", async (t) => {
+test("enrichlayer_people_search refuses a pageSize above 25 before the API is called", async (t) => {
   const { api, client } = await setup(t, () => ({ body: {} }));
 
-  const result = await client.callTool({ name: "search_people", arguments: { filters: { firstName: "jane" }, pageSize: 26 } });
+  const result = await client.callTool({ name: "enrichlayer_people_search", arguments: { filters: { firstName: "jane" }, pageSize: 26 } });
 
   assert.equal(result.isError, true);
   assert.deepEqual(api.requests, []);
 });
 
-test("search_people refuses a field that a nested object does not take, before any call, with the path and what the object takes", async (t) => {
+test("enrichlayer_people_search refuses a field that a nested object does not take, before any call, with the path and what the object takes", async (t) => {
   const { api, client } = await setup(t, () => ({ body: {} }));
 
-  const result = await client.callTool({ name: "search_people", arguments: { filters: { pastRole: { company: { domain: ["acme.com"] } } } } });
+  const result = await client.callTool({ name: "enrichlayer_people_search", arguments: { filters: { pastRole: { company: { domain: ["acme.com"] } } } } });
 
   assert.equal(result.isError, true);
   assert.equal(
@@ -546,11 +612,11 @@ test("search_people refuses a field that a nested object does not take, before a
   assert.deepEqual(api.requests, []);
 });
 
-test("search_people refuses every unknown nested field at once, in exclude and in filters", async (t) => {
+test("enrichlayer_people_search refuses every unknown nested field at once, in exclude and in filters", async (t) => {
   const { api, client } = await setup(t, () => ({ body: {} }));
 
   const result = await client.callTool({
-    name: "search_people",
+    name: "enrichlayer_people_search",
     arguments: { filters: { currentRole: { titel: "ceo", company: { name: "acme" } } }, exclude: { currentRole: { title: "intern", company: { domain: ["a.com"] } } } },
   });
 
@@ -562,14 +628,14 @@ test("search_people refuses every unknown nested field at once, in exclude and i
   assert.deepEqual(api.requests, []);
 });
 
-test("search_people sends a request whose nested fields are all known, and passes the 400 of the API on", async (t) => {
+test("enrichlayer_people_search sends a request whose nested fields are all known, and passes the 400 of the API on", async (t) => {
   const { api, client } = await setup(t, () => ({
     status: 400,
     body: { code: 400, name: "Bad Request", description: "filters.firstName: a lone operator is not allowed" },
     headers: headers(0, "req-s3"),
   }));
 
-  const result = await client.callTool({ name: "search_people", arguments: { filters: { firstName: "OR" }, exclude: { location: { countryCode: ["GB"] } } } });
+  const result = await client.callTool({ name: "enrichlayer_people_search", arguments: { filters: { firstName: "OR" }, exclude: { location: { countryCode: ["GB"] } } } });
 
   assert.equal(api.requests.length, 1);
   assert.equal(
@@ -578,81 +644,81 @@ test("search_people sends a request whose nested fields are all known, and passe
   );
 });
 
-test("search_people never offers a cursor for get_more", async (t) => {
+test("enrichlayer_people_search never offers a cursor for enrichlayer_results_more", async (t) => {
   const { client } = await setup(t, () => ({
     body: { results: Array.from({ length: 20 }, (_, index) => ({ ...TEASER, personId: `p-${index}` })), totalCount: 20, totalCountRelation: "eq" },
     headers: headers(0, "req-s4"),
   }));
 
-  const result = await client.callTool({ name: "search_people", arguments: { filters: { firstName: "jane" }, pageSize: 20 } });
+  const result = await client.callTool({ name: "enrichlayer_people_search", arguments: { filters: { firstName: "jane" }, pageSize: 20 } });
 
   assert.equal(result.structuredContent.more, undefined);
   assert.equal(result.structuredContent.data.results.length, 20);
 });
 
-test("search_people says to ask for fewer people when a page does not fit, and that its free results were used", async (t) => {
+test("enrichlayer_people_search says to ask for fewer people when a page does not fit, and that its free results were used", async (t) => {
   const roles = Array.from({ length: 40 }, (_, index) => ({ title: `Role ${index} ${"x".repeat(60)}`, company: { name: `Company ${index}` } }));
   const { client } = await setup(t, () => ({
     body: { results: Array.from({ length: 25 }, (_, index) => ({ ...TEASER, personId: `p-${index}`, currentRoles: roles })), totalCount: 99 },
     headers: headers(0, "req-s5"),
   }));
 
-  const result = await client.callTool({ name: "search_people", arguments: { filters: { firstName: "jane" }, pageSize: 25 } });
+  const result = await client.callTool({ name: "enrichlayer_people_search", arguments: { filters: { firstName: "jane" }, pageSize: 25 } });
 
   assert.equal(result.isError, true);
   assert.equal(result.content[0].text, "This page does not fit in 24,000 bytes. Ask for a smaller pageSize. The free results of this page were used.");
 });
 
-test("search_people with used-up free results fails once, with the reset in days, and is not repeated", async (t) => {
+test("enrichlayer_people_search with used-up free results fails once, with the reset in days, and is not repeated", async (t) => {
   const { api, client } = await setup(t, () => ({
     status: 429,
     body: { code: 429, name: "Too Many Requests", description: "Free search results used up. They reset in 1209600 seconds." },
     headers: { ...headers(0, "req-s6"), "Retry-After": "1209600" },
   }));
 
-  const result = await client.callTool({ name: "search_people", arguments: { filters: { firstName: "jane" } } });
+  const result = await client.callTool({ name: "enrichlayer_people_search", arguments: { filters: { firstName: "jane" } } });
 
   assert.equal(api.requests.length, 1);
   assert.equal(result.isError, true);
   assert.match(result.content[0].text, /^The plan's free search results are used up\. They reset in about 14 days \(1209600 s\)\./);
 });
 
-test("get_person_profile takes a personId as its one identifier", async (t) => {
+test("enrichlayer_people_profile_enrich takes a personId as its one identifier", async (t) => {
   const { api, client } = await setup(t, () => ({ body: PERSON, headers: headers(1, "req-s7") }));
 
-  const result = await client.callTool({ name: "get_person_profile", arguments: { personId: "p-1" } });
+  const result = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { personId: "p-1" } });
 
   assert.equal(result.isError, undefined);
   assert.deepEqual(api.requests[0].query, { personId: "p-1" });
 });
 
-test("get_person_profile refuses a personId together with another identifier", async (t) => {
+test("enrichlayer_people_profile_enrich refuses a personId together with another identifier", async (t) => {
   const { api, client } = await setup(t, () => ({ body: PERSON }));
 
-  const result = await client.callTool({ name: "get_person_profile", arguments: { personId: "p-1", profile: "jane" } });
+  const result = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { personId: "p-1", profile: "jane" } });
 
   assert.equal(result.isError, true);
   assert.equal(result.content[0].text, "Pass exactly one of profile, personId, email, twitter, facebook, github — got profile, personId.");
   assert.deepEqual(api.requests, []);
 });
 
-test("schema and description of search_people stay within 7,500 bytes, and the tool list within 36,000", async (t) => {
+test("schema and description of enrichlayer_people_search stay within 7,500 bytes, and the tool list within 38,000", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
 
-  const search = tools.find((tool) => tool.name === "search_people");
+  const search = tools.find((tool) => tool.name === "enrichlayer_people_search");
   const bytes = (value) => Buffer.byteLength(typeof value === "string" ? value : JSON.stringify(value));
   assert.ok(bytes(search.inputSchema) + bytes(search.description) <= 7_500, `${bytes(search.inputSchema)} + ${bytes(search.description)} bytes`);
-  assert.ok(bytes(tools) <= 36_000, `${bytes(tools)} bytes`);
+  assert.ok(bytes(tools) <= 38_000, `${bytes(tools)} bytes`);
 });
 
-test("the four top-level fields of search_people have a description, and no other field of its schema has", async (t) => {
+test("the four top-level fields of enrichlayer_people_search have a description, and no other field of its schema has", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
 
-  const { properties } = tools.find((tool) => tool.name === "search_people").inputSchema;
+  const { properties } = tools.find((tool) => tool.name === "enrichlayer_people_search").inputSchema;
   const described = [];
   const walk = (schema, path) => {
     if (schema.description) described.push(path);
@@ -663,17 +729,17 @@ test("the four top-level fields of search_people have a description, and no othe
   assert.deepEqual(described, ["filters", "exclude", "pageSize", "nextToken"]);
 });
 
-test("the description of search_people does not say what a count costs in free results or how often a search may be called", async (t) => {
+test("the description of enrichlayer_people_search does not say what a count costs in free results or how often a search may be called", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
 
-  const { description, inputSchema } = tools.find((tool) => tool.name === "search_people");
+  const { description, inputSchema } = tools.find((tool) => tool.name === "enrichlayer_people_search");
   const text = [description, ...Object.values(inputSchema.properties).map((schema) => schema.description)].join(" ");
   assert.doesNotMatch(text, /uses no free|uses none|per minute|a minute|\d+ (calls|requests)/i);
 });
 
-test("every field name in the description of search_people is a field of the request body in the spec", async (t) => {
+test("every field name in the description of enrichlayer_people_search is a field of the request body in the spec", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
   const spec = await readSpec();
   const body = spec.paths["/v3/person/search"].post.requestBody.content["application/json"].schema.properties;
@@ -688,27 +754,27 @@ test("every field name in the description of search_people is a field of the req
 
   const { tools } = await client.listTools();
 
-  const search = tools.find((tool) => tool.name === "search_people");
+  const search = tools.find((tool) => tool.name === "enrichlayer_people_search");
   const description = [search.description, ...Object.values(search.inputSchema.properties).map((schema) => schema.description)].join(" ");
   const words = [...description.matchAll(/`([a-z][A-Za-z.]*)`/g)].flatMap((match) => match[1].split("."));
   const fromTheAnswer = ["totalCount", "results", "freeResults"];
   assert.deepEqual([...new Set(words)].filter((name) => !names.has(name) && !fromTheAnswer.includes(name)), []);
 });
 
-test("the description of search_people says where a personal or work email comes from", async (t) => {
+test("the description of enrichlayer_people_search says where a personal or work email comes from", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
 
-  const { description } = tools.find((tool) => tool.name === "search_people");
-  assert.ok(description.includes('get_person_profile with the `personId` and `personalEmail` or `workEmail` set to "include"; that call is charged.'));
+  const { description } = tools.find((tool) => tool.name === "enrichlayer_people_search");
+  assert.ok(description.includes('enrichlayer_people_profile_enrich with the `personId` and `personalEmail` or `workEmail` set to "include"; that call is charged.'));
 });
 
-test("the filters of search_people say to find who holds a role at a company by name, and that domain finds fewer people", async (t) => {
+test("the filters of enrichlayer_people_search say to find who holds a role at a company by name, and that domain finds fewer people", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
 
-  const { filters } = tools.find((tool) => tool.name === "search_people").inputSchema.properties;
+  const { filters } = tools.find((tool) => tool.name === "enrichlayer_people_search").inputSchema.properties;
   assert.ok(filters.description.includes("set `currentRole` with `title` and `company.name`: `company.domain` finds fewer people, sometimes none."));
 });
