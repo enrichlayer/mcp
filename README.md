@@ -260,6 +260,11 @@ The server behind `https://mcp.enrichlayer.com/mcp` is the `enrichlayer-mcp-v3-h
 | `ENRICHLAYER_API_BASE_URL` | no | `https://api.enrichlayer.com` |
 | `MCP_ALLOWED_ORIGINS` | no | comma-separated exact origins (scheme, host, optional port; no path, no trailing slash) whose browser clients may call the MCP and discovery paths, in addition to `MCP_BASE_URL`, `localhost` and `127.0.0.1` on any port; an entry that is not an exact origin stops the start-up |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | no | errors are not reported |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | no | tracing and metrics are off |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | no | uses `OTEL_EXPORTER_OTLP_ENDPOINT` |
+| `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | no | uses `OTEL_EXPORTER_OTLP_ENDPOINT` when tracing is enabled |
+| `MCP_TRACE_SAMPLE_RATE` | no | `0.1` (a number from `0` to `1`) |
+| `MCP_OTEL_EXTRA_MODULES` | no | — (comma-separated modules that add span processors; read only when tracing is enabled) |
 | `AUTH_ISSUER` | no | — (the sign-in service whose ES256 tokens are accepted, e.g. `https://auth.enrichlayer.com`) |
 | `AUTH_MCP_AUDIENCE` | no | — (the `aud` its access tokens carry for this server) |
 | `AUTH_API_AUDIENCE` | no | — (the audience requested for the token the REST API accepts) |
@@ -277,11 +282,37 @@ An ES256 token never reaches the REST API and never stands for an API key. For e
 
 Each tool call writes one JSON line to stdout with the tool, the API status, `creditCost`, `requestId`, the time it took and the client name; keys, tokens and parameters are never logged.
 
+### Optional telemetry
+
+The HTTP command loads OpenTelemetry only when `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set. The OpenTelemetry packages are not dependencies of the npm package, so `npx` and `npm install` do not download them; the container image includes them, from the private `tracing` workspace in this repository. To trace the HTTP command from an npm install, install the packages listed in [`tracing/package.json`](tracing/package.json) next to it. When tracing is configured but those packages are missing, the server prints one line on stderr and runs without tracing; error reporting to Sentry is not affected.
+
+It sends traces over OTLP/gRPC and, when a general or metrics endpoint is configured, sends metrics over OTLP/gRPC too. A metrics endpoint alone does not enable telemetry. The stdio command never loads the OpenTelemetry SDK.
+
+Each tool call starts a new trace. Valid `traceparent` contexts in MCP `params._meta` and HTTP headers become links; they never select the parent or the sample decision. Outbound API requests carry the new trace's `traceparent` and `sentry-trace` headers. Trace sampling defaults to **10%**, configurable through `MCP_TRACE_SAMPLE_RATE`; this default was chosen without Sentry quota information. When a Sentry DSN is set, the same sampled traces go to Sentry. Error reporting keeps working independently of trace sampling.
+
+Every tool call records a SERVER span, including calls excluded from trace export. Its `enrichlayer.tool_call.*` attributes describe the integration (`mcp`), package version, tool, client, entry path, status class, truncated duration in milliseconds, total credit cost and ordered API request IDs. Retries contribute their response costs and IDs too. An unknown cost omits `credit_cost`; a call with no API requests costs zero. Client names are matched without regard to case against `claude`, `claude-code`, `claude-desktop`, `codex`, `cursor`, `vscode`, `windsurf` and `antigravity`; other names become `other`. Unknown tool names also become `other`. Entry paths are set explicitly to `/mcp` or `/v3/mcp`.
+
+Status classes are `ok`, `4xx`, `5xx`, `timeout`, `cut`, `cancelled` and `error`. Failed calls also have an `error.type` from `4xx`, `5xx`, `timeout`, `cut`, `network`, `exchange`, `cancelled` and `error`. The seconds histogram `mcp.server.operation.duration` records every call, including unsampled calls, with only `mcp.method.name`, `gen_ai.tool.name`, `enrichlayer.tool_call.entry` and, on failure, `error.type` as labels.
+
+Lookup arguments, credentials, URL queries and fragments are removed from telemetry before export, including span names and events and Sentry error events. The API still receives the lookup arguments it needs. Tool results and lookup arguments are never attached to spans.
+
+#### Extra span processors
+
+A deployment can add its own span processors without changing this package: set `MCP_OTEL_EXTRA_MODULES` to a comma-separated list of modules. Paths starting with `.` or `/` resolve from the working directory; anything else is imported as a package name, so it must be installed next to this server. The variable is read only by the HTTP command, and only when tracing is enabled; the stdio command never reads it.
+
+Each module exports `createSpanProcessors(context)`, or a default function, that returns one span processor or an array of them, directly or as a promise. `context` holds `serviceName` and `serviceVersion`. The processors run after redaction, so they see the same scrubbed spans as the exporters. They receive every tool call's SERVER span, including calls that trace sampling leaves out of export, so a processor can count or store every call while traces stay sampled.
+
+Extra modules fail open. A module that cannot be imported, that does not return span processors, or whose import and factory together take longer than 5 seconds, is skipped with one line on stderr naming only its position in the list, and the server starts without it. An error thrown or a promise rejected by a processor's `onStart`, `onEnding` or `onEnd` is caught and reported once; it never fails a tool call.
+
+On shutdown, after the HTTP drain, the server waits up to 1 second for tool calls still running to end their spans, so every processor sees them. Then each processor's `forceFlush()` and `shutdown()` run, settling on their own within the 2 seconds the trace exporter has to flush, before errors are flushed to Sentry.
+
+Give the container a stop timeout of 30 seconds (`docker run --stop-timeout 30`); the default of 10 seconds cuts off requests in flight. On SIGTERM or SIGINT the server stops accepting connections, gives requests in flight up to 15 seconds, flushes traces and metrics for up to 2 seconds and errors for up to 1 second, then exits with code 0. If anything is still pending 22 seconds after the signal, or a second signal arrives, it exits with code 1.
+
 A tag `v<version>` also builds the image `ghcr.io/enrichlayer/mcp:<version>`. To build and run it locally:
 
 ```bash
 docker build -t enrichlayer-mcp-v3 .
-docker run --rm -p 3000:3000 -e MCP_BASE_URL=http://localhost:3000 -e AUTH_JWT_SECRET=<secret> enrichlayer-mcp-v3
+docker run --rm --stop-timeout 30 -p 3000:3000 -e MCP_BASE_URL=http://localhost:3000 -e AUTH_JWT_SECRET=<secret> enrichlayer-mcp-v3
 curl http://localhost:3000/v3/health
 ```
 
