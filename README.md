@@ -2,13 +2,14 @@
 
 The Enrich Layer MCP server gives an AI agent business data on companies and the professionals who work at them, for sales, recruiting and market research. It is an [MCP](https://modelcontextprotocol.io) server for the Enrich Layer v3 API on `api.enrichlayer.com`.
 
-With its ten tools an agent can:
+With its eleven tools an agent can:
 
 - **Companies:** search companies by name, get a company profile, read a company's posts and find company logos.
 - **Professionals:** search for professionals by role, company, location and skills, and get a work profile.
 - **Work email:** find work email candidates for a person at a company.
 - **Email validation:** check whether an email address is deliverable.
 - **Credits:** see how many credits the account has left.
+- **Rate limits:** see the rate limits of the account and how much of each is left.
 - **Long answers:** read the rest of an answer that is too long for one result.
 
 The hosted server at `https://mcp.enrichlayer.com/mcp` needs nothing installed: add the address to your client and sign in with your Enrich Layer account. You can also run the server on your own machine with an API key.
@@ -31,7 +32,7 @@ Enrich Layer returns professional and contact details of named people. This is w
 
 ## Account and credits
 
-- **Whose credits:** the server works under the Enrich Layer account you sign in with or, for the local server, the account whose key is set in `ENRICHLAYER_API_KEY`. Calls are charged to that account, except the free ones: people search, company posts and the credit balance. The result shows the credits charged in `creditCost`, and an error says what was charged too.
+- **Whose credits:** the server works under the Enrich Layer account you sign in with or, for the local server, the account whose key is set in `ENRICHLAYER_API_KEY`. Calls are charged to that account, except the free ones: people search, company posts, the credit balance and the rate limits. The result shows the credits charged in `creditCost`, and an error says what was charged too.
 - **Get a key (local server only):** log in at [enrichlayer.com/dashboard](https://enrichlayer.com/dashboard), open the API Key tab and copy the key.
 - **A separate account for an agent:** a person creates an Enrich Layer account on the website and tops it up, then signs in with it in the agent's client or, for the local server, puts its API key into the agent's MCP config. The person owns the account and its credits.
 - **Rate limit:** the limit is counted per account and can be low. When it is reached the call fails and, if the API says how long to wait, the error says it. A call that is refused for rate is not repeated unless the wait is 30 seconds or less.
@@ -152,7 +153,7 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 | Tool | v3 endpoint | What it does |
 | -- | -- | -- |
 | `enrichlayer_people_profile_enrich` | `GET /v3/person` | A professional's work profile for sales, recruiting and market research, by exactly one identifier: `personId` (from `enrichlayer_people_search`), `email`, `profile` (LinkedIn URL or username), `github`, `twitter` or `facebook`. Contact details (work email, personal email and phone numbers, which can include mobile numbers) and recent posts are returned only when requested. Optional sections: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`. |
-| `enrichlayer_company_enrich` | `GET /v3/company` | A company's profile for sales, recruiting and market research, by its LinkedIn company or showcase page `url`. Optional sections: `funding`, `exits`, `acquisitions`, `extra`, `activities`. |
+| `enrichlayer_company_enrich` | `GET /v3/company` | A company's profile for sales, recruiting and market research, by its LinkedIn company or showcase page `url` or by its website `domain`, exactly one of the two. Optional sections: `funding`, `exits`, `acquisitions`, `extra`, `activities`. |
 | `enrichlayer_company_posts` | `GET /v3/company/posts` | One page of the archive of posts of a company page (`url`), newest first: `page` counts from 1, `pageSize` is 1 to 100 and 25 when left out. Every page is free. Ask for `pageSize` 50 or less, so that the page fits in one answer; `enrichlayer_company_enrich` with `activities` returns the first 10 posts. |
 | `enrichlayer_company_search` | `GET /v3/company/search` | Companies matching a name (`q`), up to 10. |
 | `enrichlayer_people_search` | `POST /v3/person/search` | Professionals by role, company, location, skills and other filters (`filters`, `exclude`, `pageSize` up to 25, `nextToken`): teasers with `personId`, first name, masked last name, location and current roles. Costs no credits; each person returned uses one of the plan's free results, and `pageSize: 0` returns only `totalCount`. A field that a filter does not take is refused before the call. Beta. |
@@ -160,9 +161,10 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 | `enrichlayer_work_contact_find` | `GET /v3/email/prospect` | Work email candidates for `full_name`, or `first_name` and/or `last_name`, at a company `domain`. It returns work email addresses only, not phone numbers. |
 | `enrichlayer_contact_validate` | `GET /v3/email/validate` | Whether one email address is deliverable. It does not check phone numbers. |
 | `enrichlayer_credits_check` | `GET /v3/credit-balance` | The credits the account has left (`creditBalance`). The call is free and takes no parameters; the balance can lag behind the latest calls by a few seconds to a few minutes. |
+| `enrichlayer_rate_limits_check` | `GET /v3/limits` | The rate limits of the account and how much of each is left: `personSearch` for `enrichlayer_people_search` and `requests` for the other tools, with the credit balance. The call is free, takes no parameters and does not count against any limit. |
 | `enrichlayer_results_more` | — | One page of a list left out of a long answer, by cursor; every page is a new lookup and is charged like the first one, so pages of company posts are free. |
 
-To look up a professional, pass any one of the six identifiers; a LinkedIn profile is only one of them. To look up a company, pass the URL of its LinkedIn company or showcase page, which `enrichlayer_company_search` returns.
+To look up a professional, pass any one of the six identifiers; a LinkedIn profile is only one of them. To look up a company, pass its website `domain`, or the URL of its LinkedIn company or showcase page, which `enrichlayer_company_search` returns.
 
 The input schemas are generated from the published v3 OpenAPI spec, so parameter names and allowed values are the ones v3 accepts.
 

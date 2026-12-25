@@ -250,6 +250,7 @@ test("every value longer than the limit is refused before the call", async (t) =
   const long = "x".repeat(MAX_INPUT_CHARS + 1);
   const calls = [
     ["enrichlayer_company_enrich", { url: long }, "url"],
+    ["enrichlayer_company_enrich", { domain: long }, "domain"],
     ["enrichlayer_company_posts", { url: long }, "url"],
     ["enrichlayer_people_profile_enrich", { profile: long }, "profile"],
     ["enrichlayer_people_profile_enrich", { email: long }, "email"],
@@ -496,6 +497,29 @@ test("a page of a company comes from the company the first call returned, whatev
   assert.equal(first.structuredContent.data.slug.linkedin, "acme");
   assert.equal(pages.map((page) => page.text).join(""), companies.acme.description);
   assert.deepEqual(api.requests.map((request) => companySlugOf(request.query.url)), api.requests.map(() => "acme"));
+});
+
+test("a page of a company found by its domain comes from the page URL the first call returned", async (t) => {
+  const data = bigCompany();
+  const { api, client } = await setup(t, () => ({ body: data, headers: headers(1, "req-d") }));
+
+  const first = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { domain: "example.com" } });
+  const { items } = await readList(client, first.structuredContent.more["companySize.employeeCountOverTime"].cursor);
+
+  assert.deepEqual(items, data.companySize.employeeCountOverTime);
+  assert.deepEqual(api.requests[0].query, { domain: "example.com" });
+  for (const request of api.requests.slice(1)) assert.deepEqual(request.query, { url: COMPANY_URL, maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) });
+});
+
+test("a page of a company found by its domain repeats the domain when the answer names no page", async (t) => {
+  const data = { ...bigCompany(), slug: { linkedin: null }, contactInformation: { socialLinks: { linkedinUrl: null } } };
+  const { api, client } = await setup(t, () => ({ body: data, headers: headers(1, "req-d") }));
+
+  const first = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { domain: "example.com" } });
+  const { items } = await readList(client, first.structuredContent.more["companySize.employeeCountOverTime"].cursor);
+
+  assert.deepEqual(items, data.companySize.employeeCountOverTime);
+  for (const request of api.requests.slice(1)) assert.deepEqual(request.query, { domain: "example.com", maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) });
 });
 
 test("a company is repeated by the URL the API gives for it, when that differs from the URL rebuilt from its slug", async (t) => {

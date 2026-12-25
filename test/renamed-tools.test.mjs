@@ -61,7 +61,9 @@ test("the old names are not listed", async (t) => {
 
   const { tools } = await client.listTools();
 
-  assert.deepEqual(tools.map((tool) => tool.name).sort(), Object.values(RENAMED_TOOLS).sort());
+  const names = tools.map((tool) => tool.name);
+  assert.deepEqual(names.filter((name) => Object.hasOwn(RENAMED_TOOLS, name)), []);
+  for (const newName of Object.values(RENAMED_TOOLS)) assert.ok(names.includes(newName), newName);
 });
 
 test("an old name refuses an unknown parameter or a bad cursor as the new name does, before the API is called", async (t) => {
