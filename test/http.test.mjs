@@ -351,9 +351,9 @@ test("a key the API rejects or limits tells a hosted user to sign in again, not 
   );
 });
 
-test("the HTTP server needs MCP_BASE_URL and AUTH_JWT_SECRET", () => {
-  assert.throws(() => httpConfig({}), { message: "Set MCP_BASE_URL and AUTH_JWT_SECRET to start the HTTP server." });
-  assert.throws(() => httpConfig({ MCP_BASE_URL: BASE_URL }), { message: "Set AUTH_JWT_SECRET to start the HTTP server." });
+test("the HTTP server needs MCP_BASE_URL and, without a sign-in service, AUTH_JWT_SECRET", () => {
+  assert.throws(() => httpConfig({}), { message: "Set MCP_BASE_URL to start the HTTP server." });
+  assert.throws(() => httpConfig({ MCP_BASE_URL: BASE_URL }), { message: "Set AUTH_JWT_SECRET, or all five AUTH_* settings of the sign-in service, to start the HTTP server." });
   assert.throws(() => httpConfig({ MCP_BASE_URL: "not a url", AUTH_JWT_SECRET: SECRET }), { message: "MCP_BASE_URL is not a URL: not a url" });
   assert.deepEqual(httpConfig({ MCP_BASE_URL: `${BASE_URL}/`, AUTH_JWT_SECRET: SECRET, PORT: "3002" }), {
     port: 3002,
