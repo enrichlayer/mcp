@@ -6,7 +6,7 @@ With its eleven tools an agent can:
 
 - **Companies:** search companies by name, get a company profile, read a company's posts and find company logos.
 - **Professionals:** search for professionals by role, company, location and skills, and get a work profile.
-- **Work email:** find work email candidates for a person at a company.
+- **Business email:** find business email candidates for a person at a company.
 - **Email validation:** check whether an email address is deliverable.
 - **Credits:** see how many credits the account has left.
 - **Rate limits:** see the rate limits of the account and how much of each is left.
@@ -23,7 +23,7 @@ Enrich Layer returns professional and contact details of named people. This is w
 - **Where the data comes from.** Publicly accessible sources, such as business registries, regulatory filings, company websites, professional networking platforms, news articles and press releases. We may also license or otherwise acquire data from third-party data providers, data brokers and strategic partners.
 - **Legal basis.** Where we rely on legitimate interests as a lawful basis, such as providing B2B intelligence services to facilitate commerce or helping businesses identify and connect with relevant prospects, we balance these interests against the rights and freedoms of individuals, who typically have the right to object. See our [Privacy Policy](https://enrichlayer.com/privacy-policy).
 - **How a listed person opts out.** You can ask us to stop selling or sharing your personal data, or to delete it, with the [opt-out form in our Trust Center](https://enrichlayer.com/trust-center#data-portal) or by emailing [privacy@enrichlayer.com](mailto:privacy@enrichlayer.com).
-- **What is returned only on request.** Work email, personal email, phone numbers (which can include mobile numbers) and a person’s recent posts are returned only when you ask for them. A profile can also list articles the person published, with title, link and date, without being asked.
+- **What is returned only on request.** Business email, personal email, phone numbers (which can include mobile numbers) and a person’s recent posts are returned only when you ask for them. A profile can also list articles the person published, with title, link and date, without being asked.
 
 ## Requirements
 
@@ -152,13 +152,13 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 
 | Tool | v3 endpoint | What it does |
 | -- | -- | -- |
-| `enrichlayer_people_profile_enrich` | `GET /v3/person` | A professional's work profile for sales, recruiting and market research, by exactly one identifier: `personId` (from `enrichlayer_people_search`), `email`, `profile` (LinkedIn URL or username), `github`, `twitter` or `facebook`. Contact details (work email, personal email and phone numbers, which can include mobile numbers) and recent posts are returned only when requested. Optional sections: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`. |
+| `enrichlayer_people_profile_enrich` | `GET /v3/person` | A professional's work profile for sales, recruiting and market research, by exactly one identifier: `personId` (from `enrichlayer_people_search`), `email`, `profile` (LinkedIn URL or username), `github`, `twitter` or `facebook`. Contact details (business email with `workEmail`, personal email and phone numbers, which can include mobile numbers) and recent posts are returned only when requested. Optional sections: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight`, `developerProfile`, `activities`. |
 | `enrichlayer_company_enrich` | `GET /v3/company` | A company's profile for sales, recruiting and market research, by its LinkedIn company or showcase page `url` or by its website `domain`, exactly one of the two. Optional sections: `funding`, `exits`, `acquisitions`, `extra`, `activities`. |
 | `enrichlayer_company_posts` | `GET /v3/company/posts` | One page of the archive of posts of a company page (`url`), newest first: `page` counts from 1, `pageSize` is 1 to 100 and 25 when left out. Every page is free. Ask for `pageSize` 50 or less, so that the page fits in one answer; `enrichlayer_company_enrich` with `activities` returns the first 10 posts. |
 | `enrichlayer_company_search` | `GET /v3/company/search` | Companies matching a name (`q`), up to 10. |
 | `enrichlayer_people_search` | `POST /v3/person/search` | Professionals by role, company, location, skills and other filters (`filters`, `exclude`, `pageSize` up to 25, `nextToken`): teasers with `personId`, first name, masked last name, location and current roles. Costs no credits; each person returned uses one of the plan's free results, and `pageSize: 0` returns only `totalCount`. A field that a filter does not take is refused before the call. Beta. |
 | `enrichlayer_company_logo_search` | `GET /v3/company/logo` | Companies matching a name or domain (`q`), with logo URLs. |
-| `enrichlayer_work_contact_find` | `GET /v3/email/prospect` | Work email candidates for `full_name`, or `first_name` and/or `last_name`, at a company `domain`. It returns work email addresses only, not phone numbers. |
+| `enrichlayer_work_contact_find` | `GET /v3/email/prospect` | Business email candidates for `full_name`, or `first_name` and/or `last_name`, at a company `domain`. It returns business email addresses only, not phone numbers. |
 | `enrichlayer_contact_validate` | `GET /v3/email/validate` | Whether one email address is deliverable. It does not check phone numbers. |
 | `enrichlayer_credits_check` | `GET /v3/credit-balance` | The credits the account has left (`creditBalance`). The call is free and takes no parameters; the balance can lag behind the latest calls by a few seconds to a few minutes. |
 | `enrichlayer_rate_limits_check` | `GET /v3/limits` | The rate limits of the account and how much of each is left: `personSearch` for `enrichlayer_people_search` and `requests` for the other tools, with the credit balance. The call is free, takes no parameters and does not count against any limit. |
@@ -172,7 +172,7 @@ Ask only for the sections you need: each one adds data, and most add to the cost
 
 ### Email addresses
 
-- To find someone's work email from a profile URL, pass `profile` and `workEmail: "include"` to `enrichlayer_people_profile_enrich`; if no entry in `contactInformation.emails` has `type: "work"`, `enrichlayer_work_contact_find` with the person's name and company domain may still find candidates.
+- To find someone's business email from a profile URL, pass `profile` and `workEmail: "include"` to `enrichlayer_people_profile_enrich`; if no entry in `contactInformation.emails` has `type: "work"` (a business email), `enrichlayer_work_contact_find` with the person's name and company domain may still find candidates.
 - `enrichlayer_work_contact_find` returns candidates, each with a validation verdict in `validity`; only `valid` is confirmed deliverable.
 - `enrichlayer_people_profile_enrich` returns a personal email only with `personalEmail: "include"`. With `workEmail` or `personalEmail` it returns only addresses validated as deliverable.
 - `enrichlayer_contact_validate` returns the verdict in `emailStatus`.
