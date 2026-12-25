@@ -37,7 +37,8 @@ function withCors(response: Response, origin: string): Response {
 
 export interface HttpAppOptions {
   baseUrl: string;
-  jwtSecret: string;
+  /** Checks HS256 tokens; without it none is accepted. */
+  jwtSecret?: string;
   /** The sign-in service whose ES256 tokens are accepted and exchanged; HS256 tokens only when unset. */
   issuer?: IssuerConfig;
   /** Exact origins, besides the base URL's and localhost's, whose browser clients are trusted. */

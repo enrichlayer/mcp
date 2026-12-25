@@ -6,8 +6,9 @@ import { issuerEndpoint, type IssuerConfig } from "./issuer.js";
 
 export interface TokenVerifierOptions {
   issuer: string;
-  secret: string;
-  /** When set, ES256 access tokens of this sign-in service are accepted beside today's HS256 tokens. */
+  /** Checks HS256 tokens; without it none is accepted. */
+  secret?: string;
+  /** When set, ES256 access tokens of this sign-in service are accepted. */
   es256?: IssuerConfig;
 }
 
@@ -24,6 +25,11 @@ function issuerUnavailable(): OAuthError {
 }
 
 function hs256Verifier({ issuer, secret }: TokenVerifierOptions): (token: string) => Promise<AuthInfo> {
+  if (!secret) {
+    return async () => {
+      throw invalidToken(INVALID);
+    };
+  }
   const key = new TextEncoder().encode(secret);
   return async (token) => {
     let payload: JWTPayload;
@@ -101,7 +107,7 @@ function es256Verifier(config: IssuerConfig): (token: string) => Promise<AuthInf
 }
 
 /**
- * Verifies today's HS256 tokens and, when `es256` is set, the sign-in
+ * Verifies HS256 tokens when `secret` is set and, when `es256` is set, the sign-in
  * service's ES256 tokens. The token header picks the path; any other
  * algorithm, `none` included, is refused before a key is looked up.
  */
