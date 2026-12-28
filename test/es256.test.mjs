@@ -85,14 +85,14 @@ function issuerSettings(issuer) {
   return { issuer: issuer.url, mcpAudience: MCP_AUDIENCE, apiAudience: API_AUDIENCE, clientId: CLIENT_ID, clientSecret: CLIENT_SECRET };
 }
 
-async function setup(t, { respond, answer, withIssuer = true } = {}) {
+async function setup(t, { respond, answer, withIssuer = true, jwtSecret = SECRET } = {}) {
   const issuer = await startIssuer(answer);
   const api = await startApi(respond ?? (() => ({ body: { emailStatus: "valid" }, headers: headers(1, "req-1") })));
   const lines = [];
   const errors = [];
   const app = createHttpApp({
     baseUrl: BASE_URL,
-    jwtSecret: SECRET,
+    ...(jwtSecret && { jwtSecret }),
     ...(withIssuer && { issuer: issuerSettings(issuer) }),
     apiBaseUrl: api.url,
     write: (line) => lines.push(line),
@@ -560,6 +560,32 @@ const FULL = {
   AUTH_MCP_CLIENT_SECRET: CLIENT_SECRET,
 };
 const SETTINGS = ["AUTH_ISSUER", "AUTH_MCP_AUDIENCE", "AUTH_API_AUDIENCE", "AUTH_MCP_CLIENT_ID", "AUTH_MCP_CLIENT_SECRET"];
+
+test("E: without AUTH_JWT_SECRET an ES256 token works and an HS256 token gets 401 that names where to sign in", async (t) => {
+  const { api, issuer, url } = await setup(t, { jwtSecret: null });
+
+  const accepted = await post(url, VALIDATE, await signEs256(issuer));
+  const refused = await post(url, VALIDATE, await signHs256());
+
+  assert.equal(accepted.status, 200);
+  assert.equal(refused.status, 401);
+  assert.equal(
+    refused.headers.get("www-authenticate"),
+    `Bearer error="invalid_token", error_description="The access token is invalid or has expired", scope="api", resource_metadata="${METADATA_URL}"`,
+  );
+  assert.equal(api.requests.length, 1);
+});
+
+test("E: AUTH_JWT_SECRET is optional only with all five issuer settings", () => {
+  const { AUTH_JWT_SECRET, ...withoutSecret } = FULL;
+
+  assert.equal("jwtSecret" in httpConfig(withoutSecret), false);
+  assert.equal("jwtSecret" in httpConfig({ ...withoutSecret, AUTH_JWT_SECRET: " " }), false);
+  assert.equal(httpConfig(FULL).jwtSecret, SECRET);
+  assert.throws(() => httpConfig({ MCP_BASE_URL: BASE_URL, AUTH_JWT_SECRET: " " }), {
+    message: "Set AUTH_JWT_SECRET, or all five AUTH_* settings of the sign-in service, to start the HTTP server.",
+  });
+});
 
 test("E: an AUTH_ISSUER that ends in a slash refuses to start, since it must equal the iss of the tokens", () => {
   assert.throws(() => httpConfig({ ...FULL, AUTH_ISSUER: "https://auth.enrichlayer.com/" }), {

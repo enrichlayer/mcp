@@ -22,7 +22,8 @@ export const SSE_KEEP_ALIVE_MS = 15_000;
 export interface HttpConfig {
   port: number;
   baseUrl: string;
-  jwtSecret: string;
+  /** Checks HS256 tokens; without it none is accepted. */
+  jwtSecret?: string;
   /** Set only when all five AUTH_* issuer settings are; see issuerConfig. */
   issuer?: IssuerConfig;
   /** Origins, besides the base URL's and localhost's, whose browser clients may call the MCP and discovery paths. */
@@ -42,17 +43,15 @@ function allowedOrigins(value: string | undefined): string[] {
 
 export function httpConfig(env: NodeJS.ProcessEnv = process.env): HttpConfig {
   const baseUrl = env.MCP_BASE_URL?.trim().replace(/\/+$/, "");
-  const jwtSecret = env.AUTH_JWT_SECRET;
-  if (!baseUrl || !jwtSecret) {
-    const missing = [!baseUrl && "MCP_BASE_URL", !jwtSecret && "AUTH_JWT_SECRET"].filter(Boolean);
-    throw new Error(`Set ${missing.join(" and ")} to start the HTTP server.`);
-  }
+  if (!baseUrl) throw new Error("Set MCP_BASE_URL to start the HTTP server.");
   if (!URL.canParse(baseUrl)) throw new Error(`MCP_BASE_URL is not a URL: ${baseUrl}`);
   const issuer = issuerConfig(env);
+  const jwtSecret = env.AUTH_JWT_SECRET?.trim() ? env.AUTH_JWT_SECRET : undefined;
+  if (!jwtSecret && !issuer) throw new Error("Set AUTH_JWT_SECRET, or all five AUTH_* settings of the sign-in service, to start the HTTP server.");
   return {
     port: Number(env.PORT) || DEFAULT_HTTP_PORT,
     baseUrl,
-    jwtSecret,
+    ...(jwtSecret && { jwtSecret }),
     ...(issuer && { issuer }),
     allowedOrigins: allowedOrigins(env.MCP_ALLOWED_ORIGINS),
     sentryDsn: env.SENTRY_DSN || undefined,
