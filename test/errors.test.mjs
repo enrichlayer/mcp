@@ -99,3 +99,11 @@ test("a 429 whose free-results headers show results left is the per-account limi
 
   assert.match(describeFailure(error), /^Rate limit reached: /);
 });
+
+test("a long description of dots is trimmed at its end without blocking the server", () => {
+  const error = new V3ApiError("/v3/person", 500, { description: `${". ".repeat(30_000)}x. . ` }, 0, null);
+  const started = performance.now();
+
+  assert.equal(describeFailure(error), `Enrich Layer is unavailable right now (500): ${". ".repeat(30_000)}x. Try again in a few minutes. (credits charged: 0)`);
+  assert.ok(performance.now() - started < 1_000);
+});

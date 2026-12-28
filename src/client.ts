@@ -49,6 +49,8 @@ export interface ClientOptions {
   credentials: RequestCredentials;
   timeoutMs: number;
   retryDelaysMs: number[];
+  /** Observes each API response, including attempts that will be retried. */
+  onResponse?: (response: Pick<V3Result, "creditCost" | "requestId">) => void;
 }
 
 export class V3ApiError extends Error {
@@ -194,6 +196,7 @@ export function createV3Client(options: ClientOptions): CallV3 {
 
         const creditCost = headerNumber(response.headers.get("x-enrichlayer-credit-cost"));
         const requestId = response.headers.get("x-request-id");
+        options.onResponse?.({ creditCost, requestId });
 
         if (isWorthRetrying(response, creditCost) && attempt < options.retryDelaysMs.length) {
           await response.body?.cancel();

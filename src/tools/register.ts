@@ -1,5 +1,6 @@
 import type { CallToolResult, McpServer, ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import type { HttpTelemetry } from "../telemetry-types.js";
 import type { CallV3, V3Params } from "../client.js";
 import { CACHE_ONLY_MAX_AGE_SECONDS, PAGE_BYTES, SSE_KEEP_ALIVE_MS } from "../config.js";
 import { describeFailure, type MessageOptions } from "../errors.js";
@@ -59,6 +60,7 @@ function success(value: object): CallToolResult {
 
 export interface ToolOptions extends MessageOptions {
   progressMs?: number;
+  telemetry?: HttpTelemetry;
 }
 
 export function registerTools(server: McpServer, callV3: CallV3, options: ToolOptions = {}): void {
@@ -159,10 +161,12 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
   const registered = server.server["_getRequestHandler"]("tools/call") as (request: unknown, ctx: ServerContext) => Promise<CallToolResult>;
   server.server.setRequestHandler("tools/call", (request, ctx) => {
     const { name } = request.params;
-    if (Object.hasOwn(RENAMED_TOOLS, name)) {
+    const tool = Object.hasOwn(RENAMED_TOOLS, name) ? RENAMED_TOOLS[name] : name;
+    const run = async () => {
+      if (tool === name) return TOOL_NAMES.includes(name) ? registered(request, ctx) : failure(missingTool(name));
       oldNames.set(ctx, name);
-      return registered({ ...request, params: { ...request.params, name: RENAMED_TOOLS[name] } }, ctx);
-    }
-    return TOOL_NAMES.includes(name) ? registered(request, ctx) : failure(missingTool(name));
+      return registered({ ...request, params: { ...request.params, name: tool } }, ctx);
+    };
+    return options.telemetry ? options.telemetry.tool(tool, request.params, server.server.getClientVersion()?.name, run) : run();
   });
 }
