@@ -242,6 +242,16 @@ test("enrichlayer_company_search returns the list of matches in data", async (t)
   assert.equal(api.requests[0].path, "/v3/company/search");
 });
 
+test("enrichlayer_company_search says that a match's profile is reached by its LinkedIn URL or by its domain, and what the domain can miss", async (t) => {
+  const { client } = await setup(t, () => ({ body: {} }));
+
+  const { tools } = await client.listTools();
+  const { description } = tools.find((tool) => tool.name === "enrichlayer_company_search");
+
+  assert.ok(description.includes("pass its LinkedIn URL as `url`, or its `domain.resolved` as `domain`, to enrichlayer_company_enrich"));
+  assert.ok(description.includes("a domain shared with a parent or sister company returns the company the domain belongs to, and a match can have no domain"));
+});
+
 test("enrichlayer_credits_check asks /v3/credit-balance with no parameters and returns the balance and the cost of 0", async (t) => {
   const { api, client } = await setup(t, () => ({ body: { creditBalance: 1200 }, headers: headers(0, "req-30") }));
 
