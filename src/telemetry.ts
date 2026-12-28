@@ -77,6 +77,7 @@ function incomingLinks(carrier: Record<string, string>): Link[] {
 const KNOWN_CLIENTS = new Map([
   ...["claude", "claude-code", "claude-desktop", "codex", "cursor", "vscode", "windsurf", "antigravity"].map((name) => [name, name] as const),
   ["claude-ai", "claude"],
+  ["anthropic", "claude"],
   ["codex-mcp-client", "codex"],
   ["visual-studio-code", "vscode"],
 ]);

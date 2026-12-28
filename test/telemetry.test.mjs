@@ -385,6 +385,7 @@ test("client names are matched without their version, by exact or alias name", (
   assert.equal(knownClient("Cursor/1.7.0"), "cursor");
   assert.equal(knownClient("codex-mcp-client/0.174.0-alpha.17"), "codex");
   assert.equal(knownClient("claude-ai"), "claude");
+  assert.equal(knownClient("Anthropic/ClaudeAI"), "claude");
   assert.equal(knownClient("private@example.com/codex"), "other");
 });
 
