@@ -157,7 +157,7 @@ test("the resource metadata and the health check describe this server", async (t
   const missing = await fetch(`${url}/health`);
 
   assert.deepEqual(await metadata.json(), {
-    resource: BASE_URL,
+    resource: `${BASE_URL}/v3/mcp`,
     authorization_servers: [BASE_URL],
     scopes_supported: ["api"],
     resource_name: "Enrich Layer v3 MCP Server",
@@ -226,19 +226,19 @@ test("a request to /mcp for another host is refused before the token is checked"
   assert.equal(response.status, 403);
 });
 
-test("the resource metadata is the same document for /v3/mcp, for /mcp and at the root", async (t) => {
+test("the resource metadata for /v3/mcp, for /mcp and at the root differs only in the resource, which is the URL each document describes", async (t) => {
   const { url } = await setup(t, () => ({ body: {} }));
 
   const documents = [];
   for (const path of ["/v3/mcp", "/mcp", ""]) {
     const response = await fetch(`${url}/.well-known/oauth-protected-resource${path}`);
-    documents.push([response.status, await response.json()]);
+    documents.push([path, response.status, await response.json()]);
   }
 
-  for (const [status, document] of documents) {
+  for (const [path, status, document] of documents) {
     assert.equal(status, 200);
     assert.deepEqual(document, {
-      resource: BASE_URL,
+      resource: `${BASE_URL}${path}`,
       authorization_servers: [BASE_URL],
       scopes_supported: ["api"],
       resource_name: "Enrich Layer v3 MCP Server",

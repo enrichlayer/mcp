@@ -247,9 +247,9 @@ The server behind `https://mcp.enrichlayer.com/mcp` is the `enrichlayer-mcp-v3-h
 | -- | -- |
 | `POST /v3/mcp` | MCP requests; needs a Bearer access token from the sign-in service |
 | `POST /mcp` | The same as `POST /v3/mcp` |
-| `GET /.well-known/oauth-protected-resource/v3/mcp` | Tells the client where to sign in |
-| `GET /.well-known/oauth-protected-resource/mcp` | The same document, for a client that connects to `/mcp` |
-| `GET /.well-known/oauth-protected-resource` | The same document, at the root |
+| `GET /.well-known/oauth-protected-resource/v3/mcp` | Tells the client where to sign in; its `resource` is `<MCP_BASE_URL>/v3/mcp` |
+| `GET /.well-known/oauth-protected-resource/mcp` | The same, for a client that connects to `/mcp`; its `resource` is `<MCP_BASE_URL>/mcp` |
+| `GET /.well-known/oauth-protected-resource` | The same, at the root; its `resource` is `MCP_BASE_URL` |
 | `GET /v3/health` | `{"status":"ok","version":"<version>"}` |
 
 | Variable | Required | Default |

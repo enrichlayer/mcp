@@ -547,7 +547,35 @@ test("E: with the issuer settings the resource metadata names the sign-in servic
   const metadata = await (await fetch(`${url}/.well-known/oauth-protected-resource/v3/mcp`)).json();
 
   assert.deepEqual(metadata.authorization_servers, [issuer.url]);
-  assert.equal(metadata.resource, BASE_URL);
+  assert.equal(metadata.resource, `${BASE_URL}/v3/mcp`);
+});
+
+test("E: with the issuer settings the document of each MCP path names that path's URL as the resource, and the root document names the origin", async (t) => {
+  const { url } = await setup(t);
+
+  const resources = [];
+  for (const path of ["/mcp", "/v3/mcp", ""]) {
+    resources.push((await (await fetch(`${url}/.well-known/oauth-protected-resource${path}`)).json()).resource);
+  }
+
+  assert.deepEqual(resources, [`${BASE_URL}/mcp`, `${BASE_URL}/v3/mcp`, BASE_URL]);
+});
+
+test("E: a token with the configured audience is accepted on /mcp, whose document names the /mcp URL as the resource", async (t) => {
+  const { issuer, url } = await setup(t);
+
+  const response = await fetch(`${url}/mcp`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "mcp-protocol-version": "2025-06-18",
+      authorization: `Bearer ${await signEs256(issuer)}`,
+    },
+    body: JSON.stringify(VALIDATE),
+  });
+
+  assert.equal(response.status, 200);
 });
 
 const FULL = {
