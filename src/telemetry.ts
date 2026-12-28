@@ -74,10 +74,16 @@ function incomingLinks(carrier: Record<string, string>): Link[] {
   return incoming ? [{ context: incoming }] : [];
 }
 
+const KNOWN_CLIENTS = new Map([
+  ...["claude", "claude-code", "claude-desktop", "codex", "cursor", "vscode", "windsurf", "antigravity"].map((name) => [name, name] as const),
+  ["claude-ai", "claude"],
+  ["codex-mcp-client", "codex"],
+  ["visual-studio-code", "vscode"],
+]);
+
+/** Matches the name before the version: `claude-code/2.1.0 (cli)` is `claude-code`. */
 export function knownClient(name: string | undefined): string {
-  const normalized = name?.trim().toLowerCase();
-  return normalized && ["claude", "claude-code", "claude-desktop", "codex", "cursor", "vscode", "windsurf", "antigravity"].includes(normalized)
-    ? normalized : "other";
+  return KNOWN_CLIENTS.get(name?.split("/", 1)[0].trim().toLowerCase() ?? "") ?? "other";
 }
 
 /** Keep the call record at every rate; exporters still receive sampled spans only. */

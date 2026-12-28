@@ -379,3 +379,52 @@ test("sample rate defaults to 0.1, validates bounds and client names come from a
   assert.equal(knownClient("codex private@example.com"), "other");
   assert.equal(knownClient(undefined), "other");
 });
+
+test("client names are matched without their version, by the names production sees", () => {
+  assert.equal(knownClient("claude-code/2.1.0 (cli)"), "claude-code");
+  assert.equal(knownClient("Cursor/1.7.0"), "cursor");
+  assert.equal(knownClient("codex-mcp-client/0.174.0-alpha.17"), "codex");
+  assert.equal(knownClient("claude-ai"), "claude");
+  assert.equal(knownClient("private@example.com/codex"), "other");
+});
+
+test("Redaction: repeated short inputs are replaced in one pass, so the text cannot grow", () => {
+  const text = "e and E in one sentence";
+  const once = withLookupInputs({ languages: ["e", "E"] }, () => scrub(text));
+  const repeated = withLookupInputs({ languages: ["e", ...Array(200).fill("E")] }, () => scrub(text));
+
+  assert.equal(once, "[REDACTED] and [REDACTED] in on[REDACTED] s[REDACTED]nt[REDACTED]nc[REDACTED]");
+  assert.equal(repeated, once);
+});
+
+test("Redaction: text that is already redacted stays as it is", () => {
+  const inputs = { languages: ["E", "D", "[", "ACT"] };
+  const first = withLookupInputs(inputs, () => scrub("name E"));
+
+  assert.equal(first, "name [REDACTED]");
+  assert.equal(withLookupInputs(inputs, () => scrub(first)), first);
+});
+
+test("Redaction: overlapping inputs leave no part of either behind", () => {
+  assert.equal(withLookupInputs({ a: "abc", b: "cdefg" }, () => scrub("x abcdefg y")), "x [REDACTED] y");
+});
+
+test("Redaction: an input with a lone surrogate neither fails nor leaks", () => {
+  const input = "jane\ud800@example";
+  const url = `lookup ${input} ${encodeURIComponent("jane\ufffd@example")}`;
+
+  assert.equal(withLookupInputs({ email: input }, () => scrub(url)), "lookup [REDACTED] [REDACTED]");
+});
+
+test("a tool call with repeated short inputs or a lone surrogate succeeds with tracing on", async (t) => {
+  stubFetch(t);
+  const fixture = await telemetryApp(t);
+  const started = performance.now();
+  const search = await fixture.call({ name: "enrichlayer_people_search", args: { filters: { languages: ["e", ...Array(40).fill("E")] } } });
+  const email = await fixture.call({ args: { email: "jane\ud800@example.com" } });
+
+  assert.ok(performance.now() - started < 2_000);
+  assert.equal(JSON.stringify(search).includes("URI malformed"), false);
+  assert.equal(JSON.stringify(email).includes("URI malformed"), false);
+  assert.equal(toolSpans(await fixture.spans()).length, 2);
+});

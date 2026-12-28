@@ -40,16 +40,53 @@ export function scrubUrl(value: string): string {
   }
 }
 
+const formsByInputs = new WeakMap<readonly string[], { count: number; forms: string[] }>();
+
+/** Every spelling an input can have in a URL or a message, computed once per call. */
+function inputForms(values: readonly string[]): string[] {
+  const known = formsByInputs.get(values);
+  if (known?.count === values.length) return known.forms;
+  const forms = new Set<string>();
+  for (const input of new Set(values)) {
+    // encodeURIComponent throws on a lone surrogate; URLs carry U+FFFD in its place.
+    const wellFormed = input.replace(/\p{Surrogate}/gu, "\ufffd");
+    forms.add(input).add(wellFormed).add(encodeURIComponent(wellFormed)).add(new URLSearchParams({ v: wellFormed }).toString().slice(2));
+  }
+  formsByInputs.set(values, { count: values.length, forms: [...forms] });
+  return [...forms];
+}
+
+/**
+ * Finds every occurrence in the original text before replacing any, so a replacement is never searched
+ * again and the text cannot grow with the number of inputs. What is already redacted stays one mark.
+ */
+function redactInputs(text: string, values: readonly string[]): string {
+  if (!values.length || !text) return text;
+  const hidden = new Uint8Array(text.length);
+  let found = false;
+  for (const form of [REDACTED, ...inputForms(values)]) {
+    let end = 0;
+    for (let at = text.indexOf(form); at !== -1; at = text.indexOf(form, at + 1)) {
+      found = true;
+      hidden.fill(1, Math.max(at, end), at + form.length);
+      end = at + form.length;
+    }
+  }
+  if (!found) return text;
+  let result = "";
+  for (let start = 0, at = 1; at <= text.length; at++) {
+    if (at < text.length && hidden[at] === hidden[start]) continue;
+    result += hidden[start] ? REDACTED : text.slice(start, at);
+    start = at;
+  }
+  return result;
+}
+
 type ScrubScope = "event" | "request" | "extra" | "lookup" | "value";
 
 export function scrub(value: unknown, depth = 0, values: readonly string[] = lookupInputs(), scope: ScrubScope = "event"): unknown {
   if (typeof value === "string") {
-    let text = value;
-    for (const input of [...values].sort((a, b) => b.length - a.length)) {
-      for (const form of new Set([input, encodeURIComponent(input), new URLSearchParams({ v: input }).toString().slice(2)])) {
-        text = text.split(form).join(REDACTED);
-      }
-    }
+    let text = redactInputs(value, values);
     text = text.replace(/https?:\/\/[^\s<>"']+/gi, scrubUrl);
     text = text.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, REDACTED);
     return SECRET_VALUES.reduce((result, pattern) => result.replace(pattern, REDACTED), text);
