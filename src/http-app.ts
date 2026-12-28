@@ -65,13 +65,14 @@ function getOnly(request: Request, respond: () => Response): Response {
 
 export function createHttpApp(options: HttpAppOptions): HttpApp {
   const allowedHosts = [new URL(options.baseUrl).hostname, ...LOCAL_HOSTS];
-  const resourceMetadata = {
-    resource: options.baseUrl,
+  // RFC 9728 section 3.3: a client refuses a document whose `resource` is not the URL it called. The token audience stays the origin.
+  const resourceMetadata = (path: string) => ({
+    resource: `${options.baseUrl}${path}`,
     authorization_servers: [options.issuer?.issuer ?? options.baseUrl],
     scopes_supported: [SCOPE],
     resource_name: "Enrich Layer v3 MCP Server",
     resource_documentation: "https://github.com/enrichlayer/mcp#readme",
-  };
+  });
   const verifier = tokenVerifier({ issuer: options.baseUrl, secret: options.jwtSecret, es256: options.issuer });
   // A refusal names the metadata document of the path that was called, so every MCP path has its own gate.
   const gates = new Map(
@@ -131,7 +132,7 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
       return options.telemetry ? options.telemetry.request(request, run) : run();
     }
     if (pathname === HEALTH_PATH) return getOnly(request, () => Response.json({ status: "ok", version: VERSION }));
-    if (metadataPaths.includes(pathname)) return getOnly(request, () => Response.json(resourceMetadata));
+    if (metadataPaths.includes(pathname)) return getOnly(request, () => Response.json(resourceMetadata(pathname.slice(RESOURCE_METADATA_PATH.length))));
     return Response.json({ error: "not_found" }, { status: 404 });
   }
 
