@@ -235,6 +235,7 @@ test("a tampered or broken cursor is refused", () => {
     encodeCursor({ ...good, extra: 1 }),
     encodeCursor({ ...good, a: { profile: "jane-example", activities: "include", workEmail: "include" } }),
     encodeCursor({ ...good, a: { profile: "jane-example", maxAgeSeconds: 0 } }),
+    encodeCursor({ ...good, a: { profile: "jane-example", allowPaidRefresh: "true" } }),
     encodeCursor({ ...good, a: { profile: "jane-example", unknown: "x" } }),
     encodeCursor({ ...good, a: { profile: "jane-example", email: "jane@example.com" } }),
     encodeCursor({ ...good, a: { profile: "jane-example", activities: "exclude" } }),

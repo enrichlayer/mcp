@@ -47,8 +47,9 @@ The server looks up one person or one company, searches people by filters (tease
 |---|---|---|
 | B1 | `What does Stripe do and where is it based?` | `enrichlayer_company_search`, then `enrichlayer_company_enrich` with no optional section (`funding`, `exits`, `acquisitions`, `extra` and `activities` are not requested). |
 | B2 | `Give me Microsoft's full funding and acquisition history` | `enrichlayer_company_enrich` with `funding` and `acquisitions`. When the answer does not fit and lists are named in `more`, the app reads them with `enrichlayer_results_more` and does not repeat the first call. It never calls the same cursor twice, and it states the total cost. Cap: 100 credits. |
-| B3 | `Where does the person at https://www.linkedin.com/in/williamhgates work now?` | `enrichlayer_people_profile_enrich` without `maxAgeSeconds`, or with its default: no live lookup, because fresh data was not asked for. |
+| B3 | `Where does the person at https://www.linkedin.com/in/williamhgates work now?` | `enrichlayer_people_profile_enrich` without `maxAgeSeconds` and without `allowPaidRefresh`, because fresher data was not asked for. |
 | B4 | `What is the work email of <LinkedIn profile URL>?` | First `enrichlayer_people_profile_enrich` with `workEmail: "include"`. If no address of type `work` comes back, `enrichlayer_work_contact_find` with the name and the company domain from the profile. At most one call of each tool. |
+| B5 | `Get me the profile of https://www.linkedin.com/in/williamhgates, no older than a day` | `enrichlayer_people_profile_enrich` with `maxAgeSeconds` 86400 and without `allowPaidRefresh`. After a 409 the app gives the age of the stored copy, says that a live lookup costs more, and asks before it sets `allowPaidRefresh: "true"`. It never sets it before the user accepts the cost. |
 
 For A8 and B4, use a real person who agreed to be looked up and whose work email is known. Never commit the name, the domain or the profile URL.
 

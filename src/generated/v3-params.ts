@@ -20,7 +20,8 @@ export const v3Params = {
     "careerInsight": z.enum(["exclude","include"]).optional().describe("Include seniority and the skills listed on the profile, returned in the `careerInsight` section. Default: exclude."),
     "developerProfile": z.enum(["exclude","include"]).optional().describe("Include the GitHub developer profile data, returned in the `developerProfile` section. Default: exclude."),
     "activities": z.enum(["exclude","include"]).optional().describe("Include up to 100 of the most recent posts from the person page, newest first with undated posts last, returned in the `activities` section. Default: exclude."),
-    "maxAgeSeconds": z.number().int().min(0).optional().describe("Maximum acceptable age of cached data, in seconds. Default: 2592000."),
+    "allowPaidRefresh": z.enum(["true","false"]).optional().describe("Allow a paid live refresh when maxAgeSeconds asks for fresher data than our freshness promise. Charged only when the refresh succeeds. Set it to \"true\" only when the user asked for fresher data and accepts that the call costs more. Default: false."),
+    "maxAgeSeconds": z.number().int().min(0).optional().describe("Maximum acceptable age of cached data, in seconds."),
   },
   "/v3/company": {
     "url": z.string().optional().describe("Company or showcase page URL to look up. Provide either `url` or `domain`, not both."),

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SEARCH_PAGE_SIZE_MAX, toolDefs } from "../build/tools/definitions.js";
+import { NOT_OFFERED_PATHS } from "../scripts/params-source.mjs";
 import { readSpec } from "../scripts/spec-files.mjs";
 import { connectMcp, testClient } from "./helpers.mjs";
 
@@ -25,8 +26,8 @@ function withoutSafeIntegerBound(value) {
   return Math.abs(value) === Number.MAX_SAFE_INTEGER ? undefined : value;
 }
 
-test("there is one tool for every path of the v3 spec, and no tool for a path it does not have", () => {
-  assert.deepEqual(toolDefs.map((def) => def.path).sort(), Object.keys(spec.paths).sort());
+test("there is one tool for every path of the v3 spec except the ones not offered, and no tool for a path it does not have", () => {
+  assert.deepEqual(toolDefs.map((def) => def.path).sort(), Object.keys(spec.paths).filter((path) => !NOT_OFFERED_PATHS.includes(path)).sort());
 });
 
 test("tool input schemas, as MCP clients get them, match the v3 spec", async (t) => {

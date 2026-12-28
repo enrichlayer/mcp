@@ -25,6 +25,7 @@ const REQUESTS = [
   ["search_people", SEARCH, "POST", "/v3/person/search", {}, SEARCH],
   ["get_person_profile", { profile: "jane" }, "GET", "/v3/person", { profile: "jane" }],
   ["get_person_profile", { email: "jane@example.com", ...PERSON_SECTIONS, maxAgeSeconds: 60 }, "GET", "/v3/person", { email: "jane@example.com", ...PERSON_SECTIONS, maxAgeSeconds: "60" }],
+  ["get_person_profile", { profile: "jane", maxAgeSeconds: 60, allowPaidRefresh: "true" }, "GET", "/v3/person", { profile: "jane", maxAgeSeconds: "60", allowPaidRefresh: "true" }],
   ["find_work_emails", { full_name: "Jane Example", domain: "example.com" }, "GET", "/v3/email/prospect", { full_name: "Jane Example", domain: "example.com" }],
   ["validate_email", { email: "jane@example.com" }, "GET", "/v3/email/validate", { email: "jane@example.com" }],
   ["search_companies", { q: "example" }, "GET", "/v3/company/search", { q: "example" }],
