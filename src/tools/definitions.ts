@@ -132,7 +132,8 @@ export const toolDefs: ToolDef[] = [
     path: "/v3/company/search",
     returns: "array",
     description: [
-      "Search companies by name (`q`). Returns up to 10 matches with the company name, logo URL, domain, industry, size, location and LinkedIn URL; pass the LinkedIn URL to enrichlayer_company_enrich for the full profile.",
+      "Search companies by name (`q`). Returns up to 10 matches with the company name, logo URL, domain, industry, size, location and LinkedIn URL.",
+      "For a match's full profile, pass its LinkedIn URL as `url`, or its `domain.resolved` as `domain`, to enrichlayer_company_enrich: the URL names exactly this match, while a domain shared with a parent or sister company returns the company the domain belongs to, and a match can have no domain.",
       RESULT,
     ].join(" "),
   },
