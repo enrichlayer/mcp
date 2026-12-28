@@ -309,7 +309,7 @@ test("Sentry metadata: lookup key redaction stays inside request params, tool in
   assert.equal(clean.request.data, "[REDACTED]");
   assert.equal(clean.extra.tool_input, "[REDACTED]");
   assert.equal(JSON.stringify(clean).includes(marker), false);
-  assert.deepEqual(scrub({ name: marker }, 0, [], "lookup"), { name: "[REDACTED]" });
+  assert.deepEqual(scrub({ name: marker }, 0, undefined, "lookup"), { name: "[REDACTED]" });
 });
 
 test("MCP clientInfo takes precedence over the HTTP User-Agent", async (t) => {
@@ -380,7 +380,7 @@ test("sample rate defaults to 0.1, validates bounds and client names come from a
   assert.equal(knownClient(undefined), "other");
 });
 
-test("client names are matched without their version, by the names production sees", () => {
+test("client names are matched without their version, by exact or alias name", () => {
   assert.equal(knownClient("claude-code/2.1.0 (cli)"), "claude-code");
   assert.equal(knownClient("Cursor/1.7.0"), "cursor");
   assert.equal(knownClient("codex-mcp-client/0.174.0-alpha.17"), "codex");
@@ -424,6 +424,8 @@ test("a tool call with repeated short inputs or a lone surrogate succeeds with t
   const email = await fixture.call({ args: { email: "jane\ud800@example.com" } });
 
   assert.ok(performance.now() - started < 2_000);
+  assert.equal(search.result.isError, undefined);
+  assert.equal(email.result.isError, undefined);
   assert.equal(JSON.stringify(search).includes("URI malformed"), false);
   assert.equal(JSON.stringify(email).includes("URI malformed"), false);
   assert.equal(toolSpans(await fixture.spans()).length, 2);

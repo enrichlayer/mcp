@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/node";
 import { TokenExchangeError } from "./auth/exchange.js";
 import { V3ApiError, V3TimeoutError } from "./client.js";
-import { scrub } from "./redaction.js";
+import { lookupInputs, noInputs, scrub } from "./redaction.js";
 export { scrub } from "./redaction.js";
 
 export function isReportable(error: unknown): boolean {
@@ -28,6 +28,22 @@ export interface SentryOptions {
   transport?: Sentry.NodeOptions["transport"];
 }
 
+/** An event for a call whose inputs are not known: only what the SDK and this server write themselves. */
+function withoutText({ event_id, timestamp, platform, level, release, environment, server_name, sdk, contexts, exception }: Sentry.ErrorEvent): Sentry.ErrorEvent {
+  return {
+    type: undefined, event_id, timestamp, platform, level, release, environment, server_name, sdk,
+    contexts: { trace: contexts?.trace, runtime: contexts?.runtime },
+    exception: { values: exception?.values?.map(({ type, stacktrace }) => ({ type, value: "[REDACTED]", stacktrace })) },
+  };
+}
+
+function scrubEvent(event: Sentry.ErrorEvent, { originalException: error }: Sentry.EventHint): Sentry.ErrorEvent {
+  // The SDK reads stack frames from every line after the first, so a longer message would supply its own.
+  if (error instanceof Error && error.message.includes("\n")) for (const value of event.exception?.values ?? []) delete value.stacktrace;
+  if (lookupInputs().spellings) return scrub(event) as Sentry.ErrorEvent;
+  return scrub(withoutText(event), 0, noInputs()) as Sentry.ErrorEvent;
+}
+
 export function initSentry(options: SentryOptions): ErrorReporter {
   if (!options.dsn && !options.telemetry) return { capture: () => {}, flush: async () => true };
   Sentry.init({
@@ -40,7 +56,7 @@ export function initSentry(options: SentryOptions): ErrorReporter {
     skipOpenTelemetrySetup: true,
     registerEsmLoaderHooks: false,
     transport: options.transport,
-    beforeSend: (event) => scrub(event) as Sentry.ErrorEvent,
+    beforeSend: scrubEvent,
   });
   return {
     capture: (error) => {

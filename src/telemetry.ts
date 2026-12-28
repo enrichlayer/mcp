@@ -15,7 +15,7 @@ import { failure } from "./call-log.js";
 import { V3ApiError, V3InterruptedError } from "./client.js";
 import { VERSION } from "./config.js";
 import { settleShutdown, withTimeout } from "./http-shutdown.js";
-import { addLookupInputs, lookupInputs, scrub, scrubUrl, withLookupInputs } from "./redaction.js";
+import { addLookupInputs, lookupInputs, scrub, scrubUrl, withLookupInputs, type LookupInputs } from "./redaction.js";
 import { initSentry, type ErrorReporter, type SentryOptions } from "./sentry.js";
 import { loadExtraSpanProcessors } from "./telemetry-extensions.js";
 import type { HttpTelemetry } from "./telemetry-types.js";
@@ -100,9 +100,9 @@ export class ToolCallSampler implements Sampler {
 
 /** Runs before Sentry's lifecycle hooks and before any span export. */
 export class RedactingSpanProcessor implements SpanProcessor {
-  private readonly values = new WeakMap<ReadableSpan, readonly string[]>();
+  private readonly values = new WeakMap<ReadableSpan, LookupInputs>();
   private redact(span: ReadableSpan): void {
-    const values = this.values.get(span) ?? [];
+    const values = this.values.get(span) ?? lookupInputs();
     const mutable = span as unknown as { name: string; status: SpanStatus };
     const productName = `tools/call ${span.attributes[ATTR_GEN_AI_TOOL_NAME]}`;
     if (span.kind !== SpanKind.SERVER || span.name !== productName) mutable.name = String(scrub(span.name, 0, values));
@@ -275,6 +275,8 @@ export function createTelemetry(options: TelemetryOptions = {}): HttpTelemetry &
           if (record.knownCost) span.setAttribute(PREFIX + "credit_cost", Math.trunc(record.cost));
           if (errorType) { span.setAttribute(ATTR_ERROR_TYPE, errorType); span.setStatus({ code: SpanStatusCode.ERROR }); }
           span.end();
+          // The API client's timeout keeps this record after the call; the error holds the API's whole answer.
+          record.error = undefined;
         }
       })));
       const settled: Promise<unknown> = call.then(() => {}, () => {}).finally(() => openCalls.delete(settled));

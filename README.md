@@ -294,7 +294,7 @@ Every tool call records a SERVER span, including calls excluded from trace expor
 
 Status classes are `ok`, `4xx`, `5xx`, `timeout`, `cut`, `cancelled` and `error`. Failed calls also have an `error.type` from `4xx`, `5xx`, `timeout`, `cut`, `network`, `exchange`, `cancelled` and `error`. The seconds histogram `mcp.server.operation.duration` records every call, including unsampled calls, with only `mcp.method.name`, `gen_ai.tool.name`, `enrichlayer.tool_call.entry` and, on failure, `error.type` as labels.
 
-Lookup arguments, credentials, URL queries and fragments are removed from telemetry before export, including span names and events and Sentry error events. The API still receives the lookup arguments it needs. Tool results and lookup arguments are never attached to spans.
+Lookup arguments, credentials, URL queries and fragments are removed from telemetry before export, including span names and events and Sentry error events. A text longer than 4,096 characters is hidden whole. When the arguments of one call are too many or too long to search for, every text on its spans and in its error events is hidden; the `enrichlayer.tool_call.*` attributes and the type and stack of the error stay. The API still receives the lookup arguments it needs. Tool results and lookup arguments are never attached to spans.
 
 #### Extra span processors
 
