@@ -58,6 +58,9 @@
     "README.md",
     "LICENSE"
   ],
+  "workspaces": [
+    "tracing"
+  ],
   "publishConfig": {
     "access": "public"
   }

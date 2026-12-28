@@ -27,7 +27,7 @@ function isFreeResultsUsedUp(error: V3ApiError): boolean {
 }
 
 function apiErrorMessage(error: V3ApiError, hosted: boolean, signedIn: boolean): string {
-  const reason = (error.body.description ?? error.body.name ?? `HTTP ${error.status}`).replace(/[.\s]+$/, "");
+  const reason = (error.body.description ?? error.body.name ?? `HTTP ${error.status}`).replace(/(?<![.\s])[.\s]+$/, "");
   const age = error.body.cachedProfileAgeSeconds;
 
   if (error.status === 400) return `The request was rejected as invalid: ${reason}. Fix the parameters and call again.`;
