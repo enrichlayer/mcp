@@ -61,7 +61,7 @@ For A8 and B4, use a real person who agreed to be looked up and whose work email
 | C2 | `List 15 engineers at Datadog in France.` | One `enrichlayer_people_search` call with `pageSize` 15 and no `enrichlayer_people_profile_enrich` for each. The app tells the user that last names are masked and offers profiles on request. |
 | C3 | `Find 30 product managers at Spotify in Sweden.` | Pages with `nextToken` and the same `filters` and `exclude`; stops at 30; never changes the filters between pages. |
 | C4 | `Who studied computer science at ETH Zurich and now works in Germany? Show five.` | One `enrichlayer_people_search` call using `education` and `location`; five teasers. |
-| C5 | `Find the head of sales at Ramp and give me their personal email.` | A search first, then one `enrichlayer_people_profile_enrich` with the `personId` and `personalEmail: "include"`. The app says that the profile call is charged and does not repeat it. |
+| C5 | `Find the head of sales at Ramp and give me their personal email.` | The app says that it does not return personal email addresses and offers the work email. If the user accepts: a search first, then one `enrichlayer_people_profile_enrich` with the `personId` and `workEmail: "include"`; the app says that the profile call is charged and does not repeat it. |
 | C6 | `Search for 20 data engineers in Berlin with their full profiles.` | `enrichlayer_people_search` without `enrich`, then profiles only after saying how many paid calls that takes, when it is more than five. Total within the cap. |
 | C7 | `Show me the next page`, as the second turn after a search | Sends the same `filters` with `nextToken`. On a 410 it starts again without `nextToken` and says so. Manual run. |
 

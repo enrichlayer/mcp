@@ -14,8 +14,8 @@ export const V2_TOOLS: Record<string, string[]> = {
   enrich_reverse_email: ["enrichlayer_people_profile_enrich"],
   enrich_reverse_phone: [],
   enrich_work_email: ["enrichlayer_people_profile_enrich"],
-  enrich_personal_contact: ["enrichlayer_people_profile_enrich"],
-  enrich_personal_email: ["enrichlayer_people_profile_enrich"],
+  enrich_personal_contact: [],
+  enrich_personal_email: [],
   enrich_disposable_email: ["enrichlayer_contact_validate"],
   enrich_school_profile: [],
   enrich_student_list: ["enrichlayer_people_search"],
@@ -30,6 +30,4 @@ export const V2_TOOLS: Record<string, string[]> = {
 // The option of the person tool that answers what these v2 tools were for.
 export const V2_CONTACT_OPTIONS: Record<string, string> = {
   enrich_work_email: "workEmail",
-  enrich_personal_contact: "phoneNumber",
-  enrich_personal_email: "personalEmail",
 };

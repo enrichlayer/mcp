@@ -96,13 +96,15 @@ export function bodyShapes(spec) {
   return shapes;
 }
 
+// Query parameters of the API the tools do not offer: a person's phone numbers and personal email, and lookup by X or Facebook profile.
+export const QUERY_LEFT_OUT = { "/v3/person": ["phoneNumber", "personalEmail", "twitter", "facebook"] };
+
 // Where a tool sends its own default in place of the API's: a page of 100 posts, the API's default, does not fit in one answer.
 export const QUERY_DEFAULTS = { "/v3/company/posts": { pageSize: 25 } };
 
 // A sentence a tool adds to what the API says about a parameter.
 const QUERY_NOTES = {
   "/v3/person": {
-    phoneNumber: "The numbers have no line type and may include mobile numbers.",
     allowPaidRefresh: 'Set it to "true" only when the user asked for fresher data and accepts that the call costs more.',
   },
 };
@@ -140,7 +142,9 @@ function zodFor(path, param) {
 export function renderParams(spec) {
   const blocks = offeredPaths(spec).map((path) => {
     const lines = [
-      ...queryParams(spec, path).map((param) => `    ${JSON.stringify(param.name)}: ${zodFor(path, param)},`),
+      ...queryParams(spec, path)
+        .filter((param) => !QUERY_LEFT_OUT[path]?.includes(param.name))
+        .map((param) => `    ${JSON.stringify(param.name)}: ${zodFor(path, param)},`),
       ...bodyParams(spec, path).map(
         (param) => `    ${JSON.stringify(param.name)}: z.fromJSONSchema(${JSON.stringify(param.schema)})${param.required ? "" : ".optional()"},`,
       ),

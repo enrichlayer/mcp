@@ -30,13 +30,11 @@ export interface Cursor {
   i?: string[];
 }
 
-const PERSON_IDENTIFIERS = ["profile", "personId", "email", "twitter", "facebook", "github"];
+const PERSON_IDENTIFIERS = ["profile", "personId", "email", "github"];
 
 export const SECTIONS: Partial<Record<Kind, [string, string][]>> = {
   p: [
     ["activities", "activities"],
-    ["contactInformation.phoneNumbers", "phoneNumber"],
-    ["contactInformation.emails", "personalEmail"],
     ["contactInformation.emails", "workEmail"],
     ["contactInformation.socialLinks", "socialLink"],
     ["websiteUrl", "socialLink"],
@@ -69,8 +67,7 @@ export function kindOf(path: V3Path): Kind {
   return (Object.keys(KIND_PATHS) as Kind[]).find((kind) => KIND_PATHS[kind] === path)!;
 }
 
-// The first prefix that covers the path names the field; every parameter listed under that prefix reveals it
-// (personalEmail and workEmail both fill contactInformation.emails).
+// The first prefix that covers the path names the field; every parameter listed under that prefix reveals it.
 export function sectionsOf(kind: Kind, path: string): string[] {
   const prefix = SECTIONS[kind]?.find(([candidate]) => path === candidate || path.startsWith(`${candidate}.`))?.[0];
   return prefix === undefined ? [] : SECTIONS[kind]!.filter(([candidate]) => candidate === prefix).map(([, section]) => section);
@@ -93,8 +90,8 @@ export function sectionsLeft(kind: Kind, params: Record<string, unknown>, data: 
   return Object.keys(params).filter((name) => left.has(name) && params[name] === "include");
 }
 
-// Of a person's addresses, the type the other parameter asks for: an address of that type alone does not answer this one.
-const OTHER_EMAIL_TYPE: Record<string, string> = { workEmail: "personal", personalEmail: "work" };
+// Of a person's addresses, the type this parameter does not ask for: an address of that type alone does not answer it.
+const OTHER_EMAIL_TYPE: Record<string, string> = { workEmail: "personal" };
 
 // A person's own profile URL comes with every answer that asked for `socialLink`, so it does not show that the section found anything.
 const ALWAYS_FILLED = "contactInformation.socialLinks.linkedinUrl";

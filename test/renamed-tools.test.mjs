@@ -16,7 +16,7 @@ async function setup(t, body) {
 
 const COMPANY_URL = "https://www.linkedin.com/company/example-corp";
 const include = (...names) => Object.fromEntries(names.map((name) => [name, "include"]));
-const PERSON_SECTIONS = include("socialLink", "phoneNumber", "personalEmail", "workEmail", "careerInsight", "developerProfile", "activities");
+const PERSON_SECTIONS = include("socialLink", "workEmail", "careerInsight", "developerProfile", "activities");
 const COMPANY_SECTIONS = include("funding", "exits", "acquisitions", "extra", "activities");
 const SEARCH = { filters: { firstName: "jane" }, pageSize: 5 };
 
