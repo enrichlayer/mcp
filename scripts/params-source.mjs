@@ -1,5 +1,10 @@
 // Pure: OpenAPI document → TypeScript source of the v3 tool input schemas (src/generated/v3-params.ts).
 
+// Paths of the API this server has no tool for. They may be missing from the spec.
+export const NOT_OFFERED_PATHS = ["/v3/person/async", "/v3/company/async", "/v3/requests/{requestId}"];
+
+const offeredPaths = (spec) => Object.keys(spec.paths).filter((path) => !NOT_OFFERED_PATHS.includes(path));
+
 function resolveRef(spec, node) {
   let current = node;
   while (current && typeof current === "object" && typeof current.$ref === "string") {
@@ -84,7 +89,7 @@ function shapeOf(schema) {
 
 export function bodyShapes(spec) {
   const shapes = {};
-  for (const path of Object.keys(spec.paths)) {
+  for (const path of offeredPaths(spec)) {
     const params = bodyParams(spec, path);
     if (params.length > 0) shapes[path] = Object.fromEntries(params.map((param) => [param.name, shapeOf(param.schema)]));
   }
@@ -95,7 +100,12 @@ export function bodyShapes(spec) {
 export const QUERY_DEFAULTS = { "/v3/company/posts": { pageSize: 25 } };
 
 // A sentence a tool adds to what the API says about a parameter.
-const QUERY_NOTES = { "/v3/person": { phoneNumber: "The numbers have no line type and may include mobile numbers." } };
+const QUERY_NOTES = {
+  "/v3/person": {
+    phoneNumber: "The numbers have no line type and may include mobile numbers.",
+    allowPaidRefresh: 'Set it to "true" only when the user asked for fresher data and accepts that the call costs more.',
+  },
+};
 
 const SEVERAL_IDENTIFIERS_SENTENCE = /\s*If several identifiers are given[^.]*(?:\.|$)\s*/g;
 
@@ -128,7 +138,7 @@ function zodFor(path, param) {
 }
 
 export function renderParams(spec) {
-  const blocks = Object.keys(spec.paths).map((path) => {
+  const blocks = offeredPaths(spec).map((path) => {
     const lines = [
       ...queryParams(spec, path).map((param) => `    ${JSON.stringify(param.name)}: ${zodFor(path, param)},`),
       ...bodyParams(spec, path).map(

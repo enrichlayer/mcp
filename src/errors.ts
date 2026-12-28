@@ -47,6 +47,15 @@ function apiErrorMessage(error: V3ApiError, hosted: boolean, signedIn: boolean):
   }
   if (error.status === 404)
     return `Not found: ${reason}. Check the identifier (URL, username, email or domain), or look it up by another identifier.`;
+  if (error.status === 409 && error.path === "/v3/person") {
+    // The API sends one text for every 409, also when no live lookup was tried, so it is not repeated here.
+    // The copy gets older until the next call, so its exact age would be refused again: accept a day more.
+    const accept =
+      typeof age === "number"
+        ? `The newest is ${Math.floor(age / DAY_SECONDS)} days old (${age} s). To accept it, set maxAgeSeconds to ${age + DAY_SECONDS}.`
+        : "To accept an older copy, raise maxAgeSeconds.";
+    return `No stored copy is as fresh as you asked. ${accept} If the user wants fresher data and accepts that it costs more, set allowPaidRefresh to "true". If it was already "true", the live lookup did not succeed: try again later.`;
+  }
   if (error.status === 409) {
     const cached =
       typeof age === "number"

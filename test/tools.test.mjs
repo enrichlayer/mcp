@@ -427,7 +427,7 @@ test("an answer cut off after the headers keeps the cost, the request id and the
   assert.equal(api.requests.length, 1);
 });
 
-test("a 409 tells how old the cached copy is and how to accept it", async (t) => {
+test("a 409 of a company tells how old the cached copy is and how to accept it", async (t) => {
   const { client } = await setup(t, () => ({
     status: 409,
     body: { code: 409, name: "Conflict", description: "Freshness conflict", cachedProfileAgeSeconds: 864000 },

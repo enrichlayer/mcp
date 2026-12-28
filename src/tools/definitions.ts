@@ -49,6 +49,14 @@ const RESULT = `${RESULT_SHAPE} ${MORE_IS_CHARGED}`;
 const SECTIONS = "Ask only for the sections you need: each one adds data, and most add to the cost.";
 
 const FRESHNESS = [
+  "`maxAgeSeconds` is the oldest stored copy you accept.",
+  "Leave it out unless the user asks for fresher data: we keep profiles within 90 days for people in the US and 180 days for everyone else, at no extra cost.",
+  "If our copy is within that promise but older than `maxAgeSeconds`, the call fails with a free 409.",
+  "With `allowPaidRefresh: \"true\"` it does a live lookup instead, which costs more and can take up to 5 minutes; set it only when the user asked for fresher data and accepts the cost.",
+  CUT_OFF_ADVICE,
+].join(" ");
+
+const COMPANY_FRESHNESS = [
   "`maxAgeSeconds` is the oldest cached copy you accept (default 30 days, usually answered in seconds).",
   "A small value starts a live lookup, which is slower and costs more: it can take up to 5 minutes and run past the time limit of the MCP client.",
   CUT_OFF_ADVICE,
@@ -62,7 +70,6 @@ const SEARCH_PEOPLE = [
   "A personal or work email comes from enrichlayer_people_profile_enrich with the `personId` and `personalEmail` or `workEmail` set to \"include\"; that call is charged.",
   "The search costs no credits, but every person returned uses one of the plan's free results (`freeResults` in the answer shows how many are left; when they are used up the call fails and says when they reset).",
   "An account may make few search calls in a short time: ask for few results, do not spend calls on guesses, and when a call is refused for rate, wait before the next one.",
-  "This search is in beta and may change.",
 ].join(" ");
 
 const DATA_SOURCES = "Data sources and legal basis: https://enrichlayer.com/privacy-policy. Opt-out: https://enrichlayer.com/trust-center.";
@@ -96,7 +103,7 @@ export const toolDefs: ToolDef[] = [
       "Pass exactly one identifier: `url` (LinkedIn company or showcase page URL) or `domain` (website domain, such as microsoft.com).",
       "Optional sections: `funding`, `exits`, `acquisitions`, `extra`, `activities`.",
       SECTIONS,
-      FRESHNESS,
+      COMPANY_FRESHNESS,
       RESULT,
     ].join(" "),
     checkParams: exactlyOneOf(COMPANY_IDENTIFIERS),
@@ -209,7 +216,7 @@ export const moreToolDef = {
     "Read one page of a list that an earlier Enrich Layer answer left out because of its size.",
     "Pass a `cursor` from that answer's `more`, or the `nextCursor` or `restartCursor` of a page, exactly as it was returned.",
     "Every call is a new lookup of the same profile, read from the cached copy and asking only for the section that holds the list, and it is charged like that lookup: `creditCost` of the page is what was charged.",
-    "For the few profiles the source can serve only live, a page costs more.",
+    "For the few companies the source can serve only live, a page costs more.",
     `A page holds whole items in their original order (time series oldest first) and is never longer than ${LIMIT} bytes; \`nextCursor\` is null after the last page.`,
     "Calling the same cursor again returns the same page and is charged again.",
     "If the list changed since the earlier pages, the page says so and gives `restartCursor` to read it again from the start.",

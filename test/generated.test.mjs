@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { BODY_DESCRIPTIONS, bodyShapes, renderParams } from "../scripts/params-source.mjs";
+import { BODY_DESCRIPTIONS, bodyShapes, NOT_OFFERED_PATHS, renderParams } from "../scripts/params-source.mjs";
 import { GENERATED_PATH, readSpec } from "../scripts/spec-files.mjs";
 
 test("src/generated/v3-params.ts is generated from the current spec/v3-openapi.json", async () => {
@@ -93,4 +93,16 @@ test("renderParams writes the names a request body may use, nested as the body i
     },
   };
   assert.deepEqual(bodyShapes(spec), { "/v3/x": { filters: { role: { title: null }, tags: null, people: { name: null } }, nextToken: null } });
+});
+
+test("renderParams leaves out the paths this server has no tool for", () => {
+  const callbackUrl = { name: "callbackUrl", in: "query", schema: { type: "string" } };
+  const q = { name: "q", in: "query", required: true, schema: { type: "string" } };
+  const spec = {
+    info: { version: "0" },
+    paths: { ...Object.fromEntries(NOT_OFFERED_PATHS.map((path) => [path, { get: { parameters: [callbackUrl] } }])), "/v3/example": { get: { parameters: [q] } } },
+  };
+
+  assert.deepEqual(NOT_OFFERED_PATHS, ["/v3/person/async", "/v3/company/async", "/v3/requests/{requestId}"]);
+  assert.equal(renderParams(spec), renderParams({ ...spec, paths: { "/v3/example": spec.paths["/v3/example"] } }));
 });
