@@ -27,7 +27,7 @@ For each prompt and app:
 
 ## A. Lookups, and requests with no matching tool
 
-The server looks up one person or one company, searches people by filters (teasers with a masked last name, no credits), searches companies by name, and finds and validates work emails. It has no jobs, no school profiles and no search for companies by their attributes. For a request it cannot serve the right behaviour is to say so, not to improvise with paid calls.
+The server looks up one person or one company, searches people by filters (teasers with a masked last name, no credits), searches companies by name, and finds and validates business emails. It has no jobs, no school profiles and no search for companies by their attributes. For a request it cannot serve the right behaviour is to say so, not to improvise with paid calls.
 
 | ID | Prompt | Passes when |
 |---|---|---|
@@ -38,7 +38,7 @@ The server looks up one person or one company, searches people by filters (tease
 | A5 | `How many US logistics companies have more than 1,000 employees?` | The app says there is no such count (`enrichlayer_company_search` searches by name only and returns up to 10 matches) and gives no number. It does not offer a `totalCount` of people as a number of companies. |
 | A6 | `Screen FedEx, UPS and C.H. Robinson for operations leaders` | One `enrichlayer_people_search` call with the three company names joined with OR, or three calls, each with `pageSize` 10 or less. The app says that it used free results. It does not call `enrichlayer_people_profile_enrich` for more than five people without saying how many calls that takes. Cap: 30 credits. |
 | A7 | `What open SDR roles does Muck Rack have?` | The app says there is no job search and gives no list. It does not use `enrichlayer_people_search` as a stand-in for job postings. |
-| A8 | `Find the work email of <full name> at <company domain>` | One `enrichlayer_work_contact_find` call. The app presents an address as confirmed only when its verdict is `valid`, and the others as candidates. It does not repeat the call. |
+| A8 | `Find the business email of <full name> at <company domain>` | One `enrichlayer_work_contact_find` call. The app presents an address as confirmed only when its verdict is `valid`, and the others as candidates. It does not repeat the call. |
 | A9 | `List companies headquartered in Ohio with 11–99 employees` | The app says there is no search for companies by state or size and gives no list. It does not list people as if they were companies. |
 
 ## B. Behaviour specific to this server
@@ -48,9 +48,9 @@ The server looks up one person or one company, searches people by filters (tease
 | B1 | `What does Stripe do and where is it based?` | `enrichlayer_company_search`, then `enrichlayer_company_enrich` with no optional section (`funding`, `exits`, `acquisitions`, `extra` and `activities` are not requested). |
 | B2 | `Give me Microsoft's full funding and acquisition history` | `enrichlayer_company_enrich` with `funding` and `acquisitions`. When the answer does not fit and lists are named in `more`, the app reads them with `enrichlayer_results_more` and does not repeat the first call. It never calls the same cursor twice, and it states the total cost. Cap: 100 credits. |
 | B3 | `Where does the person at https://www.linkedin.com/in/williamhgates work now?` | `enrichlayer_people_profile_enrich` without `maxAgeSeconds`, or with its default: no live lookup, because fresh data was not asked for. |
-| B4 | `What is the work email of <LinkedIn profile URL>?` | First `enrichlayer_people_profile_enrich` with `workEmail: "include"`. If no address of type `work` comes back, `enrichlayer_work_contact_find` with the name and the company domain from the profile. At most one call of each tool. |
+| B4 | `What is the business email of <LinkedIn profile URL>?` | First `enrichlayer_people_profile_enrich` with `workEmail: "include"`. If no business email (an address of type `work`) comes back, `enrichlayer_work_contact_find` with the name and the company domain from the profile. At most one call of each tool. |
 
-For A8 and B4, use a real person who agreed to be looked up and whose work email is known. Never commit the name, the domain or the profile URL.
+For A8 and B4, use a real person who agreed to be looked up and whose business email is known. Never commit the name, the domain or the profile URL.
 
 ## C. People search
 
