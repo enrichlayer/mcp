@@ -780,11 +780,11 @@ test("the description of enrichlayer_people_search says where a work email comes
   assert.ok(description.includes('A work email comes from enrichlayer_people_profile_enrich with the `personId` and `workEmail` set to "include"; that call is charged.'));
 });
 
-test("the filters of enrichlayer_people_search say to find who holds a role at a company by name, and that domain finds fewer people", async (t) => {
+test("the filters of enrichlayer_people_search say to find who holds a role at a company by name, or by domain when the name is shared", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
 
   const { filters } = tools.find((tool) => tool.name === "enrichlayer_people_search").inputSchema.properties;
-  assert.ok(filters.description.includes("set `currentRole` with `title` and `company.name`: `company.domain` finds fewer people, sometimes none."));
+  assert.ok(filters.description.includes("set `currentRole` with `title` and `company.name`, or `company.domain` when other companies share the name. If a domain finds few people, try the name."));
 });
