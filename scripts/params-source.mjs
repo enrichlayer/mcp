@@ -103,10 +103,10 @@ export const QUERY_LEFT_OUT = { "/v3/person": ["phoneNumber", "personalEmail", "
 export const QUERY_DEFAULTS = { "/v3/company/posts": { pageSize: 25 } };
 
 // A sentence a tool adds to what the API says about a parameter.
+const PAID_REFRESH_NOTE = 'Set it to "true" only when the user asked for fresher data and accepts that the call costs more.';
 const QUERY_NOTES = {
-  "/v3/person": {
-    allowPaidRefresh: 'Set it to "true" only when the user asked for fresher data and accepts that the call costs more.',
-  },
+  "/v3/person": { allowPaidRefresh: PAID_REFRESH_NOTE },
+  "/v3/company": { allowPaidRefresh: PAID_REFRESH_NOTE },
 };
 
 const SEVERAL_IDENTIFIERS_SENTENCE = /\s*If several identifiers are given[^.]*(?:\.|$)\s*/g;

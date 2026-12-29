@@ -6,6 +6,8 @@ How to move to the current tool names from an earlier version of this server or 
 
 The tools have new names and take the same parameters. The old names still work: a call with one runs the renamed tool and gives the same result. Use the new names in new setups, because the tool list shows only those. A `cursor` from before the change still works.
 
+From 0.9.0 the person tool does not take `phoneNumber`, `personalEmail`, `twitter` or `facebook`. A call with one of them is refused under the old name too, and so is an earlier `cursor` for a page of phone numbers or personal emails.
+
 | Old name | New name |
 | -- | -- |
 | `search_people` | `enrichlayer_people_search` |
@@ -46,9 +48,9 @@ A dash means that v3 has no tool for it.
 | `enrich_disposable_email` | `enrichlayer_contact_validate` (`isDisposable`) |
 | `enrich_school_profile` | — |
 | `enrich_student_list` | `enrichlayer_people_search` with `education.school` |
-| `enrich_job_profile` | — |
+| `enrich_job_profile` | `enrichlayer_job_enrich` with `url` |
 | `enrich_job_search` | — |
-| `enrich_job_count` | — |
+| `enrich_job_count` | `enrichlayer_company_enrich` (`jobs.count` for open postings, `jobs.publishedCountOverTime` by month), without filters |
 | `enrich_company_search` | `enrichlayer_company_search`, by name only |
 | `enrich_person_search` | `enrichlayer_people_search` |
 | `enrich_credit_balance` | `enrichlayer_credits_check` |

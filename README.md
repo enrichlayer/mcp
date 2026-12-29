@@ -2,9 +2,10 @@
 
 The Enrich Layer MCP server gives an AI agent business data on companies and the professionals who work at them, for sales, recruiting and market research. It is an [MCP](https://modelcontextprotocol.io) server for the Enrich Layer v3 API on `api.enrichlayer.com`.
 
-With its eleven tools an agent can:
+With its twelve tools an agent can:
 
 - **Companies:** search companies by name, get a company profile, read a company's posts and find company logos.
+- **Jobs:** get one job posting by its URL. There is no job search.
 - **Professionals:** search for professionals by role, company, location and skills, and get a work profile.
 - **Work email:** find work email candidates for a person at a company.
 - **Email validation:** check whether an email address is deliverable.
@@ -156,6 +157,7 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 | `enrichlayer_company_enrich` | `GET /v3/company` | A company's profile for sales, recruiting and market research, by its LinkedIn company or showcase page `url` or by its website `domain`, exactly one of the two. Optional sections: `funding`, `exits`, `acquisitions`, `extra`, `activities`. |
 | `enrichlayer_company_posts` | `GET /v3/company/posts` | One page of the archive of posts of a company page (`url`), newest first: `page` counts from 1, `pageSize` is 1 to 100 and 25 when left out. Every page is free. Ask for `pageSize` 50 or less, so that the page fits in one answer; `enrichlayer_company_enrich` with `activities` returns the first 10 posts. |
 | `enrichlayer_company_search` | `GET /v3/company/search` | Companies matching a name (`q`), up to 10. |
+| `enrichlayer_job_enrich` | `GET /v3/job` | One job posting by its LinkedIn `url` or by the `jobId` of an earlier answer, exactly one of the two: title, description, company, location, status, salary and, when the posting names one, the recruiter. A closed posting is still returned; one that is not found is not charged. It does not search or list jobs. |
 | `enrichlayer_people_search` | `POST /v3/person/search` | Professionals by role, company, location, skills and other filters (`filters`, `exclude`, `pageSize` up to 25, `nextToken`): teasers with `personId`, first name, masked last name, location and current roles. Costs no credits; each person returned uses one of the plan's free results, and `pageSize: 0` returns only `totalCount`. A field that a filter does not take is refused before the call. |
 | `enrichlayer_company_logo_search` | `GET /v3/company/logo` | Companies matching a name or domain (`q`), with logo URLs. |
 | `enrichlayer_work_contact_find` | `GET /v3/email/prospect` | Work email candidates for `full_name`, or `first_name` and/or `last_name`, at a company `domain`. It returns work email addresses only, not phone numbers. |
@@ -164,7 +166,7 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 | `enrichlayer_rate_limits_check` | `GET /v3/limits` | The rate limits of the account and how much of each is left: `personSearch` for `enrichlayer_people_search` and `requests` for the other tools, with the credit balance. The call is free, takes no parameters and does not count against any limit. |
 | `enrichlayer_results_more` | — | One page of a list left out of a long answer, by cursor; every page is a new lookup and is charged like the first one, so pages of company posts are free. |
 
-To look up a professional, pass any one of the six identifiers; a LinkedIn profile is only one of them. To look up a company, pass its website `domain`, or the URL of its LinkedIn company or showcase page, which `enrichlayer_company_search` returns.
+To look up a professional, pass any one of the four identifiers; a LinkedIn profile is only one of them. To look up a company, pass its website `domain`, or the URL of its LinkedIn company or showcase page, which `enrichlayer_company_search` returns.
 
 The input schemas are generated from the published v3 OpenAPI spec, so parameter names and allowed values are the ones v3 accepts.
 
@@ -209,20 +211,20 @@ The result comes as MCP structured content and as the same JSON in a text block.
 
 ### Large answers
 
-An answer is never longer than 24,000 bytes. When a profile is longer, `data` keeps every field and every list that fits, and each list it leaves out is named in `more` with its number of items (`items`), its approximate size (`approxChars`), its number of pages (`pages`) and a `cursor`. A list that is in `data` is always complete.
+An answer is never longer than 24,000 bytes. When a profile is longer, `data` keeps every field and every list that fits, and each list it leaves out is named in `more` with its number of items (`items`), its approximate size (`approxChars`), its number of pages (`pages`) and a `cursor`. A list that is in `data` is always complete. The description of a job posting is left out and read the same way when it does not fit.
 
-Pass the `cursor` to `enrichlayer_results_more` to read the list one page at a time. Every page is a new lookup of the same profile from the cached copy, asking only for the section that holds the list, so it is charged like that lookup; the page gives the charge in `creditCost` and ends with `nextCursor`, which is null after the last page. For the few companies the source can serve only live, a page costs more. The server keeps nothing between calls, so pages work on every server of the hosted service. If the list changed since the earlier pages, the page says so and gives `restartCursor`.
+Pass the `cursor` to `enrichlayer_results_more` to read the list one page at a time. Every page is a new lookup of the same profile from the cached copy, asking only for the section that holds the list, so it is charged like that lookup; the page gives the charge in `creditCost` and ends with `nextCursor`, which is null after the last page. The server keeps nothing between calls, so pages work on every server of the hosted service. If the list changed since the earlier pages, the page says so and gives `restartCursor`.
 
 A cursor repeats what identifies the profile, so a URL, username, email address, name, `q` or `domain` longer than 512 characters is refused before the call; pass a page URL without its tracking parameters.
 
-Errors come back as tool errors with a readable message, `creditCost`, `requestId` and the next step to take: invalid parameters (400), an invalid or missing key (401), not enough credits or no access (403), not found (404), no copy fresh enough (409, with the age of the newest copy; for a person also how to allow a paid live lookup), a search that ended (410), rate limit (429), used-up free search results (429, with the time until they reset) and service errors (5xx). The server retries a 429 only when the API says how long to wait and the wait is 30 seconds or less, and a 5xx that was not charged, twice before it reports them; it does not retry a 429 without a wait, used-up free results or a charged 5xx. A call to a tool this server does not have also comes back as a tool error.
+Errors come back as tool errors with a readable message, `creditCost`, `requestId` and the next step to take: invalid parameters (400), an invalid or missing key (401), not enough credits or no access (403), not found (404), no copy fresh enough (409, with the age of the newest copy and how to accept it or allow a paid live lookup), a search that ended (410), rate limit (429), used-up free search results (429, with the time until they reset) and service errors (5xx). The server retries a 429 only when the API says how long to wait and the wait is 30 seconds or less, and a 5xx that was not charged, twice before it reports them; it does not retry a 429 without a wait, used-up free results or a charged 5xx. A call to a tool this server does not have also comes back as a tool error.
 
 ## Freshness and long calls
 
 `enrichlayer_people_profile_enrich` and `enrichlayer_company_enrich` take `maxAgeSeconds`: the oldest stored copy you accept. The answer usually comes in seconds. A live lookup is slower: it can take up to 5 minutes, and the server waits about 300 seconds for the answer.
 
 - **People.** Leave `maxAgeSeconds` out unless you need fresher data: we keep profiles within 90 days for people in the US and 180 days for everyone else, at no extra cost. If our copy is within that promise but older than `maxAgeSeconds`, the call fails with a free 409 that tells the age of the copy. With `allowPaidRefresh: "true"` it does a live lookup instead, which costs more; the extra cost is charged only when the lookup succeeds. The tool tells the model to set `allowPaidRefresh` only when the user asked for fresher data and accepts the cost.
-- **Companies.** By default `maxAgeSeconds` is 30 days. A small value starts a live lookup, which costs more. `allowPaidRefresh` is not a parameter of this tool.
+- **Companies.** The same rule, with one promise for all companies: we keep company profiles within 30 days, at no extra cost. A copy older than that is refreshed by a live lookup that costs nothing extra; if the lookup does not succeed, the call fails with a free 409.
 
 MCP clients limit how long a tool call may run. Set the limit to at least 310 seconds where the client allows it:
 

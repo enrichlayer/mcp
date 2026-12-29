@@ -11,15 +11,16 @@ import { v3Defaults, v3Params } from "../generated/v3-params.js";
 import { answerTooLarge, INVALID_CURSOR, listGone, missingTool, moreToolDef, OUTDATED_CURSOR, pageTooLarge, SEARCH_PAGE_TOO_LARGE, TOOL_NAMES, tooLongInput, toolDefs, type ToolDef, unknownNestedFields, unknownParams } from "./definitions.js";
 import { RENAMED_TOOLS } from "./renamed-tools.js";
 
+// Plain numbers: z.int() would add its safe-integer bounds to every field of every output schema in the tool list.
 const moreEntry = z.object({
-  items: z.number().int().optional(),
-  chars: z.number().int().optional(),
-  approxChars: z.number().int(),
-  pages: z.number().int(),
+  items: z.number().optional(),
+  chars: z.number().optional(),
+  approxChars: z.number(),
+  pages: z.number(),
   cursor: z.string(),
 });
 
-const freeResultsSchema = z.object({ limit: z.number().int(), remaining: z.number().int(), resetSeconds: z.number().int() });
+const freeResultsSchema = z.object({ limit: z.number(), remaining: z.number(), resetSeconds: z.number() });
 
 function outputSchema(def: ToolDef) {
   return z.object({
@@ -34,9 +35,9 @@ function outputSchema(def: ToolDef) {
 
 const pageSchema = z.object({
   path: z.string(),
-  items: z.number().int().optional(),
-  chars: z.number().int().optional(),
-  from: z.number().int(),
+  items: z.number().optional(),
+  chars: z.number().optional(),
+  from: z.number(),
   list: z.array(z.unknown()).optional(),
   text: z.string().optional(),
   more: z.record(z.string(), moreEntry).optional(),

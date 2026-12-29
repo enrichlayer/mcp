@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CACHE_ONLY_MAX_AGE_SECONDS } from "../build/config.js";
 import { readCursor } from "../build/fit/cursor.js";
-import { bigPerson } from "./big-answers.mjs";
+import { bigCompany, bigPerson } from "./big-answers.mjs";
 import { connectMcp, headers, startApi, testClient } from "./helpers.mjs";
 
 const PERSON_TOOL = "enrichlayer_people_profile_enrich";
@@ -37,31 +37,42 @@ test("allowPaidRefresh is not sent when it is left out, also with a small maxAge
   assert.deepEqual(api.requests.map(({ query }) => query), [{ profile: "jane", maxAgeSeconds: "0" }]);
 });
 
-test("a company refuses allowPaidRefresh before the API is called, under its old name too", async (t) => {
+test("allowPaidRefresh is sent for a company when it is given, under the old tool name too", async (t) => {
   const { api, client } = await setup(t);
 
   for (const name of [COMPANY_TOOL, "get_company_profile"]) {
-    const result = await client.callTool({ name, arguments: { url: COMPANY_URL, allowPaidRefresh: "true" } });
+    const result = await client.callTool({ name, arguments: { url: COMPANY_URL, maxAgeSeconds: 60, allowPaidRefresh: "true" } });
 
-    assert.equal(result.isError, true, name);
-    assert.equal(result.content[0].text, "`allowPaidRefresh` is not a parameter of enrichlayer_company_enrich. Nothing was looked up or charged.");
+    assert.equal(result.isError, undefined, name);
   }
-  assert.equal(api.requests.length, 0);
+  const request = { path: "/v3/company", query: { url: COMPANY_URL, maxAgeSeconds: "60", allowPaidRefresh: "true" } };
+  assert.deepEqual(api.requests.map(({ path, query }) => ({ path, query })), [request, request]);
+});
+
+test("allowPaidRefresh is not sent for a company when it is left out, also with a small maxAgeSeconds", async (t) => {
+  const { api, client } = await setup(t);
+
+  await client.callTool({ name: COMPANY_TOOL, arguments: { url: COMPANY_URL, maxAgeSeconds: 0 } });
+
+  assert.deepEqual(api.requests.map(({ query }) => query), [{ url: COMPANY_URL, maxAgeSeconds: "0" }]);
 });
 
 test("the parameter says to set it only when the user asked for fresher data and accepts the cost", async (t) => {
   const { tool } = await setup(t);
 
-  const { properties, required = [] } = tool(PERSON_TOOL).inputSchema;
+  for (const name of [PERSON_TOOL, COMPANY_TOOL]) {
+    const { properties, required = [] } = tool(name).inputSchema;
 
-  assert.equal(
-    properties.allowPaidRefresh.description,
-    'Allow a paid live refresh when maxAgeSeconds asks for fresher data than our freshness promise. Charged only when the refresh succeeds. Set it to "true" only when the user asked for fresher data and accepts that the call costs more. Default: false.',
-  );
-  assert.equal(required.includes("allowPaidRefresh"), false);
+    assert.equal(
+      properties.allowPaidRefresh.description,
+      'Allow a paid live refresh when maxAgeSeconds asks for fresher data than our freshness promise. Charged only when the refresh succeeds. Set it to "true" only when the user asked for fresher data and accepts that the call costs more. Default: false.',
+      name,
+    );
+    assert.equal(required.includes("allowPaidRefresh"), false, name);
+  }
 });
 
-test("the person tool describes the free 409 and the paid lookup, and the company tool keeps its rule", async (t) => {
+test("the person and the company tool describe the free 409 and the paid lookup, each with its own promise", async (t) => {
   const { tool } = await setup(t);
 
   const person = tool(PERSON_TOOL).description;
@@ -72,13 +83,12 @@ test("the person tool describes the free 409 and the paid lookup, and the compan
   ));
   assert.equal(person.includes("default 30 days"), false);
   assert.ok(company.includes(
-    "`maxAgeSeconds` is the oldest cached copy you accept (default 30 days, usually answered in seconds). A small value starts a live lookup, which is slower and costs more: it can take up to 5 minutes and run past the time limit of the MCP client.",
+    "`maxAgeSeconds` is the oldest stored copy you accept. Leave it out unless the user asks for fresher data: we keep company profiles within 30 days, at no extra cost. If our copy is within that promise but older than `maxAgeSeconds`, the call fails with a free 409. With `allowPaidRefresh: \"true\"` it does a live lookup instead, which costs more and can take up to 5 minutes; set it only when the user asked for fresher data and accepts the cost.",
   ));
-  assert.equal(company.includes("allowPaidRefresh"), false);
 });
 
-test("a page of a person's list never repeats allowPaidRefresh, and enrichlayer_results_more says that only a company page can cost more", async (t) => {
-  const { api, client, tool } = await setup(t, () => ({ body: bigPerson(), headers: headers(1, "req-p") }));
+test("a page of a person's list never repeats allowPaidRefresh", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: bigPerson(), headers: headers(1, "req-p") }));
 
   const first = await client.callTool({ name: PERSON_TOOL, arguments: { profile: "jane-example", maxAgeSeconds: 0, allowPaidRefresh: "true" } });
   const { cursor } = first.structuredContent.more["experience"];
@@ -89,7 +99,68 @@ test("a page of a person's list never repeats allowPaidRefresh, and enrichlayer_
     { profile: "jane-example", maxAgeSeconds: "0", allowPaidRefresh: "true" },
     { profile: "jane-example", maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) },
   ]);
-  assert.ok(tool("enrichlayer_results_more").description.includes("For the few companies the source can serve only live, a page costs more."));
+});
+
+test("a page of a company's list never repeats allowPaidRefresh", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: bigCompany(), headers: headers(1, "req-c") }));
+
+  const first = await client.callTool({ name: COMPANY_TOOL, arguments: { url: COMPANY_URL, maxAgeSeconds: 0, allowPaidRefresh: "true" } });
+  await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more.affiliatedCompanies.cursor } });
+
+  assert.deepEqual(api.requests.map(({ query }) => query), [
+    { url: COMPANY_URL, maxAgeSeconds: "0", allowPaidRefresh: "true" },
+    { url: COMPANY_URL, maxAgeSeconds: String(CACHE_ONLY_MAX_AGE_SECONDS) },
+  ]);
+});
+
+const DAY = 86_400;
+const companyConflict = (cachedProfileAgeSeconds) => () => ({
+  status: 409,
+  body: { code: 409, name: "Conflict", description: "A fresh profile could not be fetched", reason: "freshness_conflict", cachedProfileAgeSeconds },
+  headers: headers(0, "req-409c"),
+});
+
+test("a 409 of a company whose copy is within 30 days tells how to accept it and when to allow the paid lookup", async (t) => {
+  const { client } = await setup(t, companyConflict(30 * DAY));
+
+  const result = await client.callTool({ name: COMPANY_TOOL, arguments: { url: COMPANY_URL, maxAgeSeconds: 60 } });
+
+  assert.equal(result.isError, true);
+  assert.equal(
+    result.content[0].text,
+    'No stored copy is as fresh as you asked. The newest is 30 days old (2592000 s). To accept it, set maxAgeSeconds to 2678400. If the user wants fresher data and accepts that it costs more, set allowPaidRefresh to "true". If it was already "true", the live lookup did not succeed: try again later. (credits charged: 0, request id: req-409c)',
+  );
+});
+
+test("a 409 of a company whose copy is older than 30 days says that the live lookup did not succeed and offers no paid one", async (t) => {
+  const { client } = await setup(t, companyConflict(40 * DAY));
+
+  const result = await client.callTool({ name: COMPANY_TOOL, arguments: { url: COMPANY_URL } });
+
+  assert.equal(result.isError, true);
+  assert.equal(
+    result.content[0].text,
+    "The newest stored copy is 40 days old (3456000 s), and a live lookup did not succeed. Try again later, or set maxAgeSeconds to 3542400 to accept the stored copy. (credits charged: 0, request id: req-409c)",
+  );
+});
+
+test("a 409 of a company without the age asks to raise maxAgeSeconds", async (t) => {
+  const { client } = await setup(t, companyConflict(undefined));
+
+  const result = await client.callTool({ name: COMPANY_TOOL, arguments: { url: COMPANY_URL, maxAgeSeconds: 60 } });
+
+  assert.equal(
+    result.content[0].text,
+    'No stored copy is as fresh as you asked. To accept an older copy, raise maxAgeSeconds. If the user wants fresher data and accepts that it costs more, set allowPaidRefresh to "true". If it was already "true", the live lookup did not succeed: try again later. (credits charged: 0, request id: req-409c)',
+  );
+});
+
+test("a 409 of a person whose copy is older than 30 days still tells when to allow the paid lookup", async (t) => {
+  const { client } = await setup(t, companyConflict(40 * DAY));
+
+  const result = await client.callTool({ name: PERSON_TOOL, arguments: { profile: "jane", maxAgeSeconds: 60 } });
+
+  assert.ok(result.content[0].text.includes('set allowPaidRefresh to "true"'));
 });
 
 test("a 409 of a person tells how to accept the stored copy and when to allow the paid lookup", async (t) => {
