@@ -105,7 +105,7 @@ export const QUERY_DEFAULTS = { "/v3/company/posts": { pageSize: 25 } };
 // A sentence a tool adds to what the API says about a parameter.
 const PAID_REFRESH_NOTE = 'Set it to "true" only when the user asked for fresher data and accepts that the call costs more.';
 const QUERY_NOTES = {
-  "/v3/person": { allowPaidRefresh: PAID_REFRESH_NOTE },
+  "/v3/person": { activities: "The articles the person published come with them.", allowPaidRefresh: PAID_REFRESH_NOTE },
   "/v3/company": { allowPaidRefresh: PAID_REFRESH_NOTE },
 };
 

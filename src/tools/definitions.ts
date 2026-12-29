@@ -78,9 +78,9 @@ export const toolDefs: ToolDef[] = [
     description: [
       "Get a professional's work profile for sales, recruiting and market research: job history, education and, on request, skills and a work email.",
       "Pass exactly one identifier: `personId` (from enrichlayer_people_search), `email`, `profile` (LinkedIn profile URL or username) or `github`.",
-      "A work email and recent posts are returned only when requested. It does not return personal email addresses or phone numbers.",
+      "A work email, recent posts and published articles are returned only when requested. It does not return personal email addresses or phone numbers.",
       DATA_SOURCES,
-      "Optional sections: `socialLink`, `workEmail`, `careerInsight` (skills), `developerProfile`, `activities` (recent posts).",
+      "Optional sections: `socialLink`, `workEmail`, `careerInsight` (skills), `developerProfile`, `activities` (recent posts and published articles).",
       SECTIONS,
       "`workEmail` returns only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: \"include\"`: if no entry in `contactInformation.emails` has `type: \"work\"`, no work email was found here, and enrichlayer_work_contact_find with the person's name and company domain may still find candidates.",
       freshness("profiles within 90 days for people in the US and 180 days for everyone else"),

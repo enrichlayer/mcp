@@ -49,6 +49,14 @@ const pageSchema = z.object({
   note: z.string().optional(),
 });
 
+// The API lists a person's articles in every answer; here they come with the posts, only when `activities` was asked for.
+function withoutArticles(data: unknown): unknown {
+  const person = data as { activities?: { articles?: unknown } } | null;
+  if (!person?.activities) return data;
+  const { articles, ...activities } = person.activities;
+  return { ...person, activities };
+}
+
 const ANNOTATIONS = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
 
 function failure(message: string): CallToolResult {
@@ -122,7 +130,8 @@ export function registerTools(server: McpServer, callV3: CallV3, options: ToolOp
             return isWithin(page, PAGE_BYTES) ? success(page) : failure(SEARCH_PAGE_TOO_LARGE);
           }
           const kind = kindOf(def.path);
-          const page = firstPage(result, { kind, args, budget: PAGE_BYTES });
+          const asked = kind === "p" && args.activities !== "include" ? { ...result, data: withoutArticles(result.data) } : result;
+          const page = firstPage(asked, { kind, args, budget: PAGE_BYTES });
           return isWithin(page, PAGE_BYTES) ? success(page) : failure(answerTooLarge(def.name, sectionsLeft(kind, args, page.data), result));
         });
       },

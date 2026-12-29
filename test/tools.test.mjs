@@ -63,8 +63,14 @@ test("the person tools say where to read about data sources, legal basis and opt
   assert.match(description("enrichlayer_work_contact_find"), /It returns work email addresses only, not phone numbers\./);
   assert.match(description("enrichlayer_contact_validate"), /It does not check phone numbers\./);
   assert.ok(description("enrichlayer_people_profile_enrich").includes(
-    "A work email and recent posts are returned only when requested. It does not return personal email addresses or phone numbers.",
+    "A work email, recent posts and published articles are returned only when requested. It does not return personal email addresses or phone numbers.",
   ));
+  assert.match(description("enrichlayer_people_profile_enrich"), /`activities` \(recent posts and published articles\)\./);
+  const person = tools.find((tool) => tool.name === "enrichlayer_people_profile_enrich");
+  assert.equal(
+    person.inputSchema.properties.activities.description,
+    "Include up to 100 of the most recent posts from the person page, newest first with undated posts last, returned in the `activities` section. The articles the person published come with them. Default: exclude.",
+  );
 });
 
 test("enrichlayer_company_posts, whose pages are free, does not say that a page read with enrichlayer_results_more is charged, as enrichlayer_company_enrich does", async (t) => {
@@ -118,6 +124,65 @@ test("a profile names in `note` the requested sections that returned nothing, an
     requestId: "req-20",
     note: "These requested sections returned nothing: `workEmail`, `careerInsight`.",
   });
+});
+
+const ARTICLES = [{ title: "An example article", url: "https://www.linkedin.com/pulse/example", publishedDate: "2026-01-02", author: null, imageUrl: null }];
+const PUBLISHED = [{ title: "An example article", url: "https://www.linkedin.com/pulse/example", publishedDate: "2026-01-02" }];
+
+for (const name of ["enrichlayer_people_profile_enrich", "get_person_profile"]) {
+  for (const args of [{}, { activities: "exclude" }]) {
+    test(`${name} leaves out the articles the API returns unasked, and nothing else, with ${JSON.stringify(args)}`, async (t) => {
+      const { client } = await setup(t, () => ({ body: { fullName: "Jane Example", activities: { posts: [], articles: ARTICLES }, groups: [{ name: "A group" }] }, headers: headers(1, "req-30") }));
+
+      const result = await client.callTool({ name, arguments: { profile: "jane-example", ...args } });
+
+      assert.deepEqual(result.structuredContent, { data: { fullName: "Jane Example", groups: [{ name: "A group" }] }, creditCost: 1, requestId: "req-30" });
+      assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+    });
+  }
+
+  test(`${name} returns posts and articles when activities was asked for`, async (t) => {
+    const { client } = await setup(t, () => ({ body: { fullName: "Jane Example", activities: { posts: [{ title: "A post" }], articles: ARTICLES } }, headers: headers(1, "req-31") }));
+
+    const result = await client.callTool({ name, arguments: { profile: "jane-example", activities: "include" } });
+
+    assert.deepEqual(result.structuredContent, { data: { fullName: "Jane Example", activities: { posts: [{ title: "A post" }], articles: PUBLISHED } }, creditCost: 1, requestId: "req-31" });
+  });
+}
+
+test("only the articles are left out of `activities`: posts the API returns unasked stay", async (t) => {
+  const { client } = await setup(t, () => ({ body: { activities: { posts: [{ title: "A post" }], articles: ARTICLES } }, headers: headers(1, "req-32") }));
+
+  const result = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane-example" } });
+
+  assert.deepEqual(result.structuredContent.data, { activities: { posts: [{ title: "A post" }] } });
+});
+
+test("the articles are left out of a person's answer only", async (t) => {
+  const { client } = await setup(t, () => ({ body: { name: "Example Corp", activities: { articles: ARTICLES } }, headers: headers(1, "req-33") }));
+
+  const result = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { domain: "example.com" } });
+
+  assert.deepEqual(result.structuredContent.data, { name: "Example Corp", activities: { articles: PUBLISHED } });
+});
+
+test("a long list of articles is named in `more` and read with enrichlayer_results_more when activities was asked for, and is not named otherwise", async (t) => {
+  const articles = Array.from({ length: 58 }, (_, i) => ({ title: `Article ${i}: ${"an example thought ".repeat(25)}`, url: `https://www.linkedin.com/pulse/example-${i}` }));
+  const { api, client } = await setup(t, () => ({ body: { fullName: "Jane Example", slug: { linkedin: "jane-example" }, activities: { posts: [], articles } }, headers: headers(1, "req-34") }));
+  const call = (args) => client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane-example", ...args } });
+
+  const unasked = await call({});
+  const asked = await call({ activities: "include" });
+  const read = [];
+  for (let cursor = asked.structuredContent.more["activities.articles"].cursor; cursor; ) {
+    const page = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor } });
+    read.push(...page.structuredContent.list);
+    cursor = page.structuredContent.nextCursor;
+  }
+
+  assert.deepEqual(unasked.structuredContent, { data: { fullName: "Jane Example", slug: { linkedin: "jane-example" } }, creditCost: 1, requestId: "req-34" });
+  assert.deepEqual(read, articles);
+  assert.equal(api.requests.at(-1).query.activities, "include");
 });
 
 test("a company names in `note` a requested section that returned nothing", async (t) => {

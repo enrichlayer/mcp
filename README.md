@@ -24,7 +24,7 @@ Enrich Layer returns professional and contact details of named people. This is w
 - **Where the data comes from.** Publicly accessible sources, such as business registries, regulatory filings, company websites, professional networking platforms, news articles and press releases. We may also license or otherwise acquire data from third-party data providers, data brokers and strategic partners.
 - **Legal basis.** Where we rely on legitimate interests as a lawful basis, such as providing B2B intelligence services to facilitate commerce or helping businesses identify and connect with relevant prospects, we balance these interests against the rights and freedoms of individuals, who typically have the right to object. See our [Privacy Policy](https://enrichlayer.com/privacy-policy).
 - **How a listed person opts out.** You can ask us to stop selling or sharing your personal data, or to delete it, with the [opt-out form in our Trust Center](https://enrichlayer.com/trust-center#data-portal) or by emailing [privacy@enrichlayer.com](mailto:privacy@enrichlayer.com).
-- **What is returned only on request.** A work email and a person’s recent posts are returned only when you ask for them. This server does not return personal email addresses or phone numbers of people. A profile can also list articles the person published, with title, link and date, without being asked.
+- **What is returned only on request.** A work email, a person’s recent posts and the articles they published are returned only when you ask for them. This server does not return personal email addresses or phone numbers of people.
 
 ## Requirements
 
@@ -153,7 +153,7 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 
 | Tool | v3 endpoint | What it does |
 | -- | -- | -- |
-| `enrichlayer_people_profile_enrich` | `GET /v3/person` | A professional's work profile for sales, recruiting and market research, by exactly one identifier: `personId` (from `enrichlayer_people_search`), `email`, `profile` (LinkedIn URL or username) or `github`. A work email and recent posts are returned only when requested; personal email addresses and phone numbers are not returned. Optional sections: `socialLink`, `workEmail`, `careerInsight`, `developerProfile`, `activities`. |
+| `enrichlayer_people_profile_enrich` | `GET /v3/person` | A professional's work profile for sales, recruiting and market research, by exactly one identifier: `personId` (from `enrichlayer_people_search`), `email`, `profile` (LinkedIn URL or username) or `github`. A work email, recent posts and published articles are returned only when requested; personal email addresses and phone numbers are not returned. Optional sections: `socialLink`, `workEmail`, `careerInsight`, `developerProfile`, `activities`. |
 | `enrichlayer_company_enrich` | `GET /v3/company` | A company's profile for sales, recruiting and market research, by its LinkedIn company or showcase page `url` or by its website `domain`, exactly one of the two. Optional sections: `funding`, `exits`, `acquisitions`, `extra`, `activities`. |
 | `enrichlayer_company_posts` | `GET /v3/company/posts` | One page of the archive of posts of a company page (`url`), newest first: `page` counts from 1, `pageSize` is 1 to 100 and 25 when left out. Every page is free. Ask for `pageSize` 50 or less, so that the page fits in one answer; `enrichlayer_company_enrich` with `activities` returns the first 10 posts. |
 | `enrichlayer_company_search` | `GET /v3/company/search` | Companies matching a name (`q`), up to 10. |
