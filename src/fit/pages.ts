@@ -37,7 +37,7 @@ export interface Page {
 }
 
 export const MORE_NOTE =
-  "Lists named in `more` are left out of `data` because of the answer's size. To read one, call enrichlayer_results_more with its `cursor`: every page is a new lookup and is charged, and the list takes about `pages` pages.";
+  "Parts named in `more` are left out of `data` because of the answer's size. To read one, call enrichlayer_results_more with its `cursor`: every page is a new lookup and is charged, and it takes about `pages` pages.";
 
 export const CHANGED_NOTE =
   "This list changed since the earlier pages were read, so items may repeat or be missing. This page comes from the updated list; to read it consistently, start again from `restartCursor` (every page is charged).";

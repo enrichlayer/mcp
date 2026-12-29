@@ -111,6 +111,10 @@ test("a description too long for one answer is left out alone, and its pages reb
     const { first, text, pages } = await readDescription(client, args);
 
     assert.deepEqual(Object.keys(first.more), ["description"]);
+    assert.equal(
+      first.note,
+      "Parts named in `more` are left out of `data` because of the answer's size. To read one, call enrichlayer_results_more with its `cursor`: every page is a new lookup and is charged, and it takes about `pages` pages.",
+    );
     assert.equal(first.data.title, JOB.title);
     assert.equal("description" in first.data, false);
     assert.equal(text, description);
