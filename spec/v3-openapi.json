@@ -11535,7 +11535,7 @@
       "get": {
         "operationId": "getJobV3",
         "summary": "Job Profile Endpoint",
-        "description": "Look up a job posting by its URL, or by the `jobId` of an earlier response. One of `jobId` and `url` is required, and only one: a request with both is refused. Costs 1 credit for a job that is returned; a job that is not found answers 404 and is not charged. A posting stays available after it closes, with `status` `closed`. A posting too new for our store is fetched when you ask for it: such a job comes back with `firstSeenAt`, `applicantCount` and `recruiter` null, which are filled once our store holds it.",
+        "description": "Look up a job posting by its URL, or by the `jobId` of an earlier response. One of `jobId` and `url` is required, and only one: a request with both is refused. A job that is not found answers 404 and is not charged. A posting stays available after it closes, with `status` `closed`. A posting too new for our store is fetched when you ask for it: such a job comes back with `firstSeenAt`, `applicantCount` and `recruiter` null, which are filled once our store holds it.",
         "tags": [
           "jobs"
         ],
@@ -24011,7 +24011,7 @@
                                 }
                               },
                               "domain": {
-                                "description": "Company domains, any of them. Each also matches its www form, its registrable domain and any subdomain, so microsoft.com matches news.microsoft.com. No wildcards. A public suffix alone, such as co.uk or github.io, returns 400. At most 100.",
+                                "description": "Company domains, any of them. Each also matches its www form, its registrable domain and any subdomain, so microsoft.com matches news.microsoft.com. A domain also matches the company we link it to, even when that company lists another website. Use profileUrl for an exact company. No wildcards. A public suffix alone, such as co.uk or github.io, returns 400. At most 100.",
                                 "minItems": 1,
                                 "maxItems": 100,
                                 "type": "array",
@@ -24365,7 +24365,7 @@
                                 }
                               },
                               "domain": {
-                                "description": "Company domains, any of them. Each also matches its www form, its registrable domain and any subdomain, so microsoft.com matches news.microsoft.com. No wildcards. A public suffix alone, such as co.uk or github.io, returns 400. At most 100.",
+                                "description": "Company domains, any of them. Each also matches its www form, its registrable domain and any subdomain, so microsoft.com matches news.microsoft.com. A domain also matches the company we link it to, even when that company lists another website. Use profileUrl for an exact company. No wildcards. A public suffix alone, such as co.uk or github.io, returns 400. At most 100. The domain of an email provider, such as gmail.com, matches only companies that list it as their website, so excluding it does not leave out Google's employees.",
                                 "minItems": 1,
                                 "maxItems": 100,
                                 "type": "array",
