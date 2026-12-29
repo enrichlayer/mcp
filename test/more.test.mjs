@@ -60,7 +60,7 @@ test("for a person, enrichlayer_results_more asks by LinkedIn username and only 
 
   const first = await client.callTool({
     name: "enrichlayer_people_profile_enrich",
-    arguments: { email: "jane@example.com", activities: "include", workEmail: "include", personalEmail: "include" },
+    arguments: { email: "jane@example.com", activities: "include", workEmail: "include" },
   });
   await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more["activities.posts"].cursor } });
   await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more["experience"].cursor } });
@@ -234,8 +234,6 @@ async function readEverything(client, first) {
 const LONG_INPUT_ADVICE = {
   url: "pass the page URL without tracking parameters",
   profile: "pass the profile URL without tracking parameters, or the username",
-  twitter: "pass the username, or the profile URL without tracking parameters",
-  facebook: "pass the username, or the profile URL without tracking parameters",
   github: "pass the username, or the profile URL without tracking parameters",
   email: "pass a single email address",
   q: "pass a shorter name or domain",
@@ -254,8 +252,6 @@ test("every value longer than the limit is refused before the call", async (t) =
     ["enrichlayer_company_posts", { url: long }, "url"],
     ["enrichlayer_people_profile_enrich", { profile: long }, "profile"],
     ["enrichlayer_people_profile_enrich", { email: long }, "email"],
-    ["enrichlayer_people_profile_enrich", { twitter: long }, "twitter"],
-    ["enrichlayer_people_profile_enrich", { facebook: long }, "facebook"],
     ["enrichlayer_people_profile_enrich", { github: long }, "github"],
     ["enrichlayer_company_search", { q: long }, "q"],
     ["enrichlayer_company_logo_search", { q: long }, "q"],
@@ -407,8 +403,6 @@ const manyOf = (count, make) => Array.from({ length: count }, (_, i) => make(i))
 const SECTION_FIELDS = [
   ["p", "socialLink", "websiteUrl", longText("https://jane.example.com/?ref=")],
   ["p", "socialLink", "slug.github", longText("jane-example-")],
-  ["p", "phoneNumber", "contactInformation.phoneNumbers", manyOf(900, (i) => `+1 555 01${String(i).padStart(4, "0")} extension ${i}`)],
-  ["p", "personalEmail", "contactInformation.emails", manyOf(600, (i) => ({ email: `jane.${i}@example.com`, validity: "valid", type: "personal" }))],
   ["p", "workEmail", "contactInformation.emails", manyOf(600, (i) => ({ email: `jane.${i}@example-corp.com`, validity: "valid", type: "work" }))],
   ["p", "careerInsight", "careerInsight.skills", manyOf(2000, (i) => `Example skill ${i}`)],
   ["p", "developerProfile", "developerProfile.github.languages", manyOf(2000, (i) => `Example language ${i}`)],
@@ -424,7 +418,7 @@ const SECTION_FIELDS = [
   ["c", "activities", "activities.posts", manyOf(300, (i) => ({ title: `Post ${i}: ${"an example thought ".repeat(5)}` }))],
 ];
 
-// A field stays only when one of the parameters that reveal it was asked for (both email parameters fill contactInformation.emails).
+// A field stays only when one of the parameters that reveal it was asked for.
 function honoring(kind, data, query) {
   let body = data;
   const rows = SECTION_FIELDS.filter(([rowKind]) => rowKind === kind);
@@ -629,8 +623,8 @@ test("a long answer pages its profile lists and its emails, each asking only for
   }
 });
 
-test("emails returned without being asked for are paged with one email section, not both", async (t) => {
-  const emails = manyOf(600, (i) => ({ email: `jane.${i}@example.com`, validity: "valid", type: "personal" }));
+test("emails returned without being asked for are paged with the work email section", async (t) => {
+  const emails = manyOf(600, (i) => ({ email: `jane.${i}@example-corp.com`, validity: "valid", type: "work" }));
   const data = withValueAt(bigPerson({ roles: 3, posts: 0, related: 0 }), "contactInformation.emails", emails);
   const { api, client } = await setup(t, (_, n) => ({ body: data, headers: headers(1, `req-${n}`) }));
 
@@ -638,5 +632,5 @@ test("emails returned without being asked for are paged with one email section, 
   const page = await client.callTool({ name: "enrichlayer_results_more", arguments: { cursor: first.structuredContent.more["contactInformation.emails"].cursor } });
 
   assert.equal(page.isError, undefined, page.content?.[0]?.text);
-  assert.deepEqual(Object.keys(api.requests[1].query).filter((name) => name !== "profile" && name !== "maxAgeSeconds"), ["personalEmail"]);
+  assert.deepEqual(Object.keys(api.requests[1].query).filter((name) => name !== "profile" && name !== "maxAgeSeconds"), ["workEmail"]);
 });

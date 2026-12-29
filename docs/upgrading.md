@@ -41,8 +41,8 @@ A dash means that v3 has no tool for it.
 | `enrich_reverse_email` | `enrichlayer_people_profile_enrich` with `email` |
 | `enrich_reverse_phone` | — |
 | `enrich_work_email` | `enrichlayer_people_profile_enrich` with `workEmail: "include"` |
-| `enrich_personal_contact` | `enrichlayer_people_profile_enrich` with `phoneNumber: "include"` |
-| `enrich_personal_email` | `enrichlayer_people_profile_enrich` with `personalEmail: "include"` |
+| `enrich_personal_contact` | — |
+| `enrich_personal_email` | — |
 | `enrich_disposable_email` | `enrichlayer_contact_validate` (`isDisposable`) |
 | `enrich_school_profile` | — |
 | `enrich_student_list` | `enrichlayer_people_search` with `education.school` |

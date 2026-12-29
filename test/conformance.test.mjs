@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SEARCH_PAGE_SIZE_MAX, toolDefs } from "../build/tools/definitions.js";
-import { NOT_OFFERED_PATHS } from "../scripts/params-source.mjs";
+import { NOT_OFFERED_PATHS, QUERY_LEFT_OUT } from "../scripts/params-source.mjs";
 import { readSpec } from "../scripts/spec-files.mjs";
 import { connectMcp, testClient } from "./helpers.mjs";
 
@@ -11,7 +11,7 @@ function specParams(path) {
   const item = spec.paths[path];
   const params = [...(item.parameters ?? []), ...(item.get?.parameters ?? [])];
   for (const param of params) assert.equal(param.$ref, undefined, `${path}: $ref params are not handled by this check`);
-  return params.filter((param) => param.in === "query");
+  return params.filter((param) => param.in === "query" && !QUERY_LEFT_OUT[path]?.includes(param.name));
 }
 
 function specBody(path) {

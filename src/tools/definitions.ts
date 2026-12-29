@@ -16,7 +16,7 @@ export interface ToolDef {
   checkParams?: (params: Record<string, unknown>) => string | null;
 }
 
-const PERSON_IDENTIFIERS = ["profile", "personId", "email", "twitter", "facebook", "github"];
+const PERSON_IDENTIFIERS = ["profile", "personId", "email", "github"];
 const COMPANY_IDENTIFIERS = ["url", "domain"];
 
 function isGiven(value: unknown): boolean {
@@ -67,7 +67,7 @@ const VERDICTS = "`valid`, `invalid`, `catchall`, `malformed` or another value";
 const SEARCH_PEOPLE = [
   "Find professionals by role, company, location, skills and more, and get a page of teasers: `personId`, first name, masked last name, location and current roles with their company.",
   "For the full profile, call enrichlayer_people_profile_enrich with the `personId`.",
-  "A personal or work email comes from enrichlayer_people_profile_enrich with the `personId` and `personalEmail` or `workEmail` set to \"include\"; that call is charged.",
+  "A work email comes from enrichlayer_people_profile_enrich with the `personId` and `workEmail` set to \"include\"; that call is charged.",
   "The search costs no credits, but every person returned uses one of the plan's free results (`freeResults` in the answer shows how many are left; when they are used up the call fails and says when they reset).",
   "An account may make few search calls in a short time: ask for few results, do not spend calls on guesses, and when a call is refused for rate, wait before the next one.",
 ].join(" ");
@@ -81,13 +81,13 @@ export const toolDefs: ToolDef[] = [
     path: "/v3/person",
     returns: "object",
     description: [
-      "Get a professional's work profile for sales, recruiting and market research: job history, education and, on request, skills and contact details.",
-      "Pass exactly one identifier: `personId` (from enrichlayer_people_search), `email`, `profile` (LinkedIn profile URL or username), `github`, `twitter` or `facebook`.",
-      "Contact details are returned only when requested: work email, personal email and phone numbers (which can include mobile numbers). So are recent posts.",
+      "Get a professional's work profile for sales, recruiting and market research: job history, education and, on request, skills and a work email.",
+      "Pass exactly one identifier: `personId` (from enrichlayer_people_search), `email`, `profile` (LinkedIn profile URL or username) or `github`.",
+      "A work email and recent posts are returned only when requested. It does not return personal email addresses or phone numbers.",
       DATA_SOURCES,
-      "Optional sections: `socialLink`, `phoneNumber`, `personalEmail`, `workEmail`, `careerInsight` (skills), `developerProfile`, `activities` (recent posts).",
+      "Optional sections: `socialLink`, `workEmail`, `careerInsight` (skills), `developerProfile`, `activities` (recent posts).",
       SECTIONS,
-      "`personalEmail` and `workEmail` return only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: \"include\"`: if no entry in `contactInformation.emails` has `type: \"work\"`, no work email was found here, and enrichlayer_work_contact_find with the person's name and company domain may still find candidates.",
+      "`workEmail` returns only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: \"include\"`: if no entry in `contactInformation.emails` has `type: \"work\"`, no work email was found here, and enrichlayer_work_contact_find with the person's name and company domain may still find candidates.",
       FRESHNESS,
       RESULT,
     ].join(" "),
@@ -231,8 +231,6 @@ export const INVALID_CURSOR =
 const LONG_INPUT_ADVICE: Record<string, string> = {
   url: "pass the page URL without tracking parameters",
   profile: "pass the profile URL without tracking parameters, or the username",
-  twitter: "pass the username, or the profile URL without tracking parameters",
-  facebook: "pass the username, or the profile URL without tracking parameters",
   github: "pass the username, or the profile URL without tracking parameters",
   personId: "pass the personId exactly as enrichlayer_people_search returned it",
   email: "pass a single email address",

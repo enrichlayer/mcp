@@ -104,8 +104,8 @@ test("the list of v2 tools holds the 25 tools of the v2 server and the v3 tools 
     enrich_reverse_email: ["enrichlayer_people_profile_enrich"],
     enrich_reverse_phone: [],
     enrich_work_email: ["enrichlayer_people_profile_enrich"],
-    enrich_personal_contact: ["enrichlayer_people_profile_enrich"],
-    enrich_personal_email: ["enrichlayer_people_profile_enrich"],
+    enrich_personal_contact: [],
+    enrich_personal_email: [],
     enrich_disposable_email: ["enrichlayer_contact_validate"],
     enrich_school_profile: [],
     enrich_student_list: ["enrichlayer_people_search"],
@@ -143,12 +143,21 @@ test("no v2 tool name is the name of a tool of this server", async (t) => {
   );
 });
 
-test("a call of a v2 tool for one kind of contact detail names the option to ask for", async (t) => {
+test("a call of the v2 tool for work emails names the option to ask for", async (t) => {
   const { client } = await setup(t);
 
-  for (const [name, option] of [["enrich_work_email", "workEmail"], ["enrich_personal_email", "personalEmail"], ["enrich_personal_contact", "phoneNumber"]]) {
+  const result = await client.callTool({ name: "enrich_work_email", arguments: {} });
+
+  assert.ok(result.content[0].text.includes('use enrichlayer_people_profile_enrich with `workEmail: "include"` instead.'));
+});
+
+test("a call of a v2 tool for a personal email or phone numbers is told that this server has no tool for it", async (t) => {
+  const { client } = await setup(t);
+
+  for (const name of ["enrich_personal_email", "enrich_personal_contact"]) {
     const result = await client.callTool({ name, arguments: {} });
 
-    assert.ok(result.content[0].text.includes(`use enrichlayer_people_profile_enrich with \`${option}: "include"\` instead.`), name);
+    assert.ok(result.content[0].text.includes("This is the v3 server, and it has no tool that does the same."), name);
+    assert.ok(!result.content[0].text.includes("enrichlayer_people_profile_enrich"), name);
   }
 });

@@ -62,7 +62,7 @@ test("the person tools say where to read about data sources, legal basis and opt
   assert.match(description("enrichlayer_work_contact_find"), /It returns work email addresses only, not phone numbers\./);
   assert.match(description("enrichlayer_contact_validate"), /It does not check phone numbers\./);
   assert.ok(description("enrichlayer_people_profile_enrich").includes(
-    "Contact details are returned only when requested: work email, personal email and phone numbers (which can include mobile numbers). So are recent posts.",
+    "A work email and recent posts are returned only when requested. It does not return personal email addresses or phone numbers.",
   ));
 });
 
@@ -103,19 +103,19 @@ test("enrichlayer_contact_validate refuses text that is not something@something 
 });
 
 test("a profile names in `note` the requested sections that returned nothing, and only those", async (t) => {
-  const person = { fullName: "Jane Example", contactInformation: { emails: [{ email: "jane@gmail.example", type: "personal" }], phoneNumbers: [] }, careerInsight: { seniority: null, skills: [] } };
+  const person = { fullName: "Jane Example", contactInformation: { emails: [{ email: "jane@gmail.example", type: "personal" }] }, careerInsight: { seniority: null, skills: [] }, activities: { posts: [{ title: "An example post" }] } };
   const { client } = await setup(t, () => ({ body: person, headers: headers(1, "req-20") }));
 
   const result = await client.callTool({
     name: "enrichlayer_people_profile_enrich",
-    arguments: { profile: "jane-example", workEmail: "include", personalEmail: "include", phoneNumber: "include", careerInsight: "include" },
+    arguments: { profile: "jane-example", workEmail: "include", careerInsight: "include", activities: "include" },
   });
 
   assert.deepEqual(result.structuredContent, {
-    data: { fullName: "Jane Example", contactInformation: { emails: [{ email: "jane@gmail.example", type: "personal" }] } },
+    data: { fullName: "Jane Example", contactInformation: { emails: [{ email: "jane@gmail.example", type: "personal" }] }, activities: { posts: [{ title: "An example post" }] } },
     creditCost: 1,
     requestId: "req-20",
-    note: "These requested sections returned nothing: `phoneNumber`, `workEmail`, `careerInsight`.",
+    note: "These requested sections returned nothing: `workEmail`, `careerInsight`.",
   });
 });
 
@@ -161,15 +161,22 @@ test("`funding` with only the summary counts that `extra` adds is named in `note
   assert.equal(lastRound.structuredContent.note, "These requested sections returned nothing: `extra`.");
 });
 
-test("the `phoneNumber` parameter says that the numbers have no line type and may be mobile numbers", async (t) => {
-  const { client } = await setup(t, () => ({ body: {} }));
+test("the person tool offers no phone numbers, no personal email and no lookup by X or Facebook profile, and refuses them before a call", async (t) => {
+  const { api, client } = await setup(t, () => ({ body: PERSON }));
+  const leftOut = ["phoneNumber", "personalEmail", "twitter", "facebook"];
 
   const { tools } = await client.listTools();
+  const person = tools.find((tool) => tool.name === "enrichlayer_people_profile_enrich");
+  const sections = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { profile: "jane", personalEmail: "include", phoneNumber: "include" } });
+  const byX = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { twitter: "jane_example" } });
 
-  assert.equal(
-    tools.find((tool) => tool.name === "enrichlayer_people_profile_enrich").inputSchema.properties.phoneNumber.description,
-    "Include phone numbers, returned in the `contactInformation.phoneNumbers` section. The numbers have no line type and may include mobile numbers. Default: exclude.",
-  );
+  assert.deepEqual(leftOut.filter((name) => name in person.inputSchema.properties), []);
+  assert.deepEqual(leftOut.filter((name) => person.description.includes(`\`${name}\``)), []);
+  assert.equal(sections.isError, true);
+  assert.equal(sections.content[0].text, "`personalEmail` and `phoneNumber` are not parameters of enrichlayer_people_profile_enrich. Nothing was looked up or charged.");
+  assert.equal(byX.isError, true);
+  assert.equal(byX.content[0].text, "`twitter` is not a parameter of enrichlayer_people_profile_enrich. Nothing was looked up or charged.");
+  assert.equal(api.requests.length, 0);
 });
 
 test("enrichlayer_people_profile_enrich returns the answer, the cost and the request id, also as JSON text", async (t) => {
@@ -193,9 +200,9 @@ test("enrichlayer_people_profile_enrich asks for exactly one identifier before c
   const none = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { workEmail: "include" } });
 
   assert.equal(two.isError, true);
-  assert.equal(two.content[0].text, "Pass exactly one of profile, personId, email, twitter, facebook, github — got profile, email.");
+  assert.equal(two.content[0].text, "Pass exactly one of profile, personId, email, github — got profile, email.");
   assert.equal(none.isError, true);
-  assert.equal(none.content[0].text, "Pass exactly one of profile, personId, email, twitter, facebook, github.");
+  assert.equal(none.content[0].text, "Pass exactly one of profile, personId, email, github.");
   assert.equal(api.requests.length, 0);
 });
 
@@ -708,7 +715,7 @@ test("enrichlayer_people_profile_enrich refuses a personId together with another
   const result = await client.callTool({ name: "enrichlayer_people_profile_enrich", arguments: { personId: "p-1", profile: "jane" } });
 
   assert.equal(result.isError, true);
-  assert.equal(result.content[0].text, "Pass exactly one of profile, personId, email, twitter, facebook, github — got profile, personId.");
+  assert.equal(result.content[0].text, "Pass exactly one of profile, personId, email, github — got profile, personId.");
   assert.deepEqual(api.requests, []);
 });
 
@@ -771,13 +778,13 @@ test("every field name in the description of enrichlayer_people_search is a fiel
   assert.deepEqual([...new Set(words)].filter((name) => !names.has(name) && !fromTheAnswer.includes(name)), []);
 });
 
-test("the description of enrichlayer_people_search says where a personal or work email comes from", async (t) => {
+test("the description of enrichlayer_people_search says where a work email comes from", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
 
   const { description } = tools.find((tool) => tool.name === "enrichlayer_people_search");
-  assert.ok(description.includes('enrichlayer_people_profile_enrich with the `personId` and `personalEmail` or `workEmail` set to "include"; that call is charged.'));
+  assert.ok(description.includes('A work email comes from enrichlayer_people_profile_enrich with the `personId` and `workEmail` set to "include"; that call is charged.'));
 });
 
 test("the filters of enrichlayer_people_search say to find who holds a role at a company by name, and that domain finds fewer people", async (t) => {
