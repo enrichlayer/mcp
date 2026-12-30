@@ -123,6 +123,19 @@ test("a description too long for one answer is left out alone, and its pages reb
   }
 });
 
+test("the tools say that a long text, such as a job description, is left out and read page by page like a list", async (t) => {
+  const { client } = await setup(t);
+
+  const { tools } = await client.listTools();
+
+  const description = (name) => tools.find((tool) => tool.name === name).description;
+  assert.ok(description(JOB_TOOL).includes("`more` names each list or text left out, with its size,"));
+  const more = description("enrichlayer_results_more");
+  assert.ok(more.includes("Read one page of a list or a long text that an earlier Enrich Layer answer left out because of its size."));
+  assert.ok(more.includes("Every call is a new lookup of the same profile, job posting or other answer, and it is charged like that lookup: `creditCost` of the page is what was charged. A profile is read from the cached copy, asking only for the section that holds the list or text."));
+  assert.ok(more.includes("A page holds whole items of a list in their original order (time series oldest first) in `list`, or the next part of a text in `text`, and is never longer than 24,000 bytes;"));
+});
+
 test("the job tool says that it does not search and names no price", async (t) => {
   const { client } = await setup(t);
 

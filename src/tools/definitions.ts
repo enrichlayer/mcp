@@ -39,7 +39,7 @@ const LIMIT = PAGE_BYTES.toLocaleString("en-US");
 const RESULT_SHAPE = [
   "The result has the v3 answer in `data`, the credits charged in `creditCost` and the `requestId` to quote to support.",
   "Fields with no value are left out of `data`; a missing optional section found nothing or was not asked for.",
-  `An answer is never longer than ${LIMIT} bytes: \`data\` keeps the fields and whole lists that fit, and \`more\` names each list left out, with its size, its number of pages and a \`cursor\` for enrichlayer_results_more.`,
+  `An answer is never longer than ${LIMIT} bytes: \`data\` keeps the fields and whole lists that fit, and \`more\` names each list or text left out, with its size, its number of pages and a \`cursor\` for enrichlayer_results_more.`,
 ].join(" ");
 
 // Left out of the description of a tool whose calls are free.
@@ -225,12 +225,12 @@ export const moreToolDef = {
   name: "enrichlayer_results_more",
   title: "Results More",
   description: [
-    "Read one page of a list that an earlier Enrich Layer answer left out because of its size.",
+    "Read one page of a list or a long text that an earlier Enrich Layer answer left out because of its size.",
     "Pass a `cursor` from that answer's `more`, or the `nextCursor` or `restartCursor` of a page, exactly as it was returned.",
-    "Every call is a new lookup of the same profile, read from the cached copy and asking only for the section that holds the list, and it is charged like that lookup: `creditCost` of the page is what was charged.",
-    `A page holds whole items in their original order (time series oldest first) and is never longer than ${LIMIT} bytes; \`nextCursor\` is null after the last page.`,
+    "Every call is a new lookup of the same profile, job posting or other answer, and it is charged like that lookup: `creditCost` of the page is what was charged. A profile is read from the cached copy, asking only for the section that holds the list or text.",
+    `A page holds whole items of a list in their original order (time series oldest first) in \`list\`, or the next part of a text in \`text\`, and is never longer than ${LIMIT} bytes; \`nextCursor\` is null after the last page.`,
     "Calling the same cursor again returns the same page and is charged again.",
-    "If the list changed since the earlier pages, the page says so and gives `restartCursor` to read it again from the start.",
+    "If the list or text changed since the earlier pages, the page says so and gives `restartCursor` to read it again from the start.",
   ].join(" "),
   cursorDescription: "A `cursor`, `nextCursor` or `restartCursor` from an earlier Enrich Layer answer, exactly as it was returned.",
 };

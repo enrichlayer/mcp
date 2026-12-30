@@ -5,7 +5,7 @@ The Enrich Layer MCP server gives an AI agent business data on companies and the
 With its twelve tools an agent can:
 
 - **Companies:** search companies by name, get a company profile, read a company's posts and find company logos.
-- **Jobs:** get one job posting by its URL. There is no job search.
+- **Jobs:** get one job posting by its URL or by the `jobId` of an earlier answer. There is no job search.
 - **Professionals:** search for professionals by role, company, location and skills, and get a work profile.
 - **Work email:** find work email candidates for a person at a company.
 - **Email validation:** check whether an email address is deliverable.
@@ -164,7 +164,7 @@ Add the same `mcpServers` block as for Cursor to the MCP config file named in th
 | `enrichlayer_contact_validate` | `GET /v3/email/validate` | Whether one email address is deliverable. It does not check phone numbers. |
 | `enrichlayer_credits_check` | `GET /v3/credit-balance` | The credits the account has left (`creditBalance`). The call is free and takes no parameters; the balance can lag behind the latest calls by a few seconds to a few minutes. |
 | `enrichlayer_rate_limits_check` | `GET /v3/limits` | The rate limits of the account and how much of each is left: `personSearch` for `enrichlayer_people_search` and `requests` for the other tools, with the credit balance. The call is free, takes no parameters and does not count against any limit. |
-| `enrichlayer_results_more` | — | One page of a list left out of a long answer, by cursor; every page is a new lookup and is charged like the first one, so pages of company posts are free. |
+| `enrichlayer_results_more` | — | One page of a list or a long text, such as a job description, left out of a long answer, by cursor; every page is a new lookup and is charged like the first one, so pages of company posts are free. |
 
 To look up a professional, pass any one of the four identifiers; a LinkedIn profile is only one of them. To look up a company, pass its website `domain`, or the URL of its LinkedIn company or showcase page, which `enrichlayer_company_search` returns.
 
@@ -204,7 +204,7 @@ When a client connects, the server sends instructions: what it covers, what it d
 - `data` — the v3 answer, with fields that have no value (null, empty lists, empty objects, empty text) left out. For an optional section, a missing field means it found nothing or was not asked for.
 - `creditCost` — credits charged for the call, from the `X-EnrichLayer-Credit-Cost` header.
 - `requestId` — the `X-Request-Id` of the call; quote it to support.
-- `note` — only when there is something to add: the requested optional sections that returned nothing, or how to read the lists left out of a large answer.
+- `note` — only when there is something to add: the requested optional sections that returned nothing, or how to read the lists and texts left out of a large answer.
 - `freeResults` — only for `enrichlayer_people_search`: the free results the plan allows (`limit`), the ones left (`remaining`) and the seconds until they reset (`resetSeconds`).
 
 The result comes as MCP structured content and as the same JSON in a text block.
@@ -213,9 +213,9 @@ The result comes as MCP structured content and as the same JSON in a text block.
 
 An answer is never longer than 24,000 bytes. When a profile is longer, `data` keeps every field and every list that fits, and each list it leaves out is named in `more` with its number of items (`items`), its approximate size (`approxChars`), its number of pages (`pages`) and a `cursor`. A list that is in `data` is always complete. The description of a job posting is left out and read the same way when it does not fit.
 
-Pass the `cursor` to `enrichlayer_results_more` to read the list one page at a time. Every page is a new lookup of the same profile from the cached copy, asking only for the section that holds the list, so it is charged like that lookup; the page gives the charge in `creditCost` and ends with `nextCursor`, which is null after the last page. The server keeps nothing between calls, so pages work on every server of the hosted service. If the list changed since the earlier pages, the page says so and gives `restartCursor`.
+Pass the `cursor` to `enrichlayer_results_more` to read the list or text one page at a time. Every page is a new lookup of the same profile, job posting or other answer, so it is charged like that lookup; a profile is read from the cached copy, asking only for the section that holds the list or text. The page gives the charge in `creditCost` and ends with `nextCursor`, which is null after the last page. The server keeps nothing between calls, so pages work on every server of the hosted service. If the list or text changed since the earlier pages, the page says so and gives `restartCursor`.
 
-A cursor repeats what identifies the profile, so a URL, username, email address, name, `q` or `domain` longer than 512 characters is refused before the call; pass a page URL without its tracking parameters.
+A cursor repeats what the lookup was made with, so a URL, username, `personId`, `jobId`, email address, name, `q` or `domain` longer than 512 characters is refused before the call; pass a page URL without its tracking parameters.
 
 Errors come back as tool errors with a readable message, `creditCost`, `requestId` and the next step to take: invalid parameters (400), an invalid or missing key (401), not enough credits or no access (403), not found (404), no copy fresh enough (409, with the age of the newest copy and how to accept it or allow a paid live lookup), a search that ended (410), rate limit (429), used-up free search results (429, with the time until they reset) and service errors (5xx). The server retries a 429 only when the API says how long to wait and the wait is 30 seconds or less, and a 5xx that was not charged, twice before it reports them; it does not retry a 429 without a wait, used-up free results or a charged 5xx. A call to a tool this server does not have also comes back as a tool error.
 
