@@ -165,6 +165,7 @@ function hasValidArgs({ t, a, p }: Pick<Cursor, "t" | "a" | "p">): boolean {
   if (!z.object(v3Params[KIND_PATHS[t]]).strict().safeParse(a).success) return false;
   const identifiers = IDENTIFIERS[t].filter((name) => isGiven(a[name]));
   const sections = Object.keys(a).filter((name) => !IDENTIFIERS[t].includes(name));
+  if (t === "j") return identifiers.length === 1;
   if (t !== "p" && t !== "c") return true;
   if (!sections.every((name) => a[name] === "include")) return false;
   // One section per page, except the parameters that together reveal the paged field.
