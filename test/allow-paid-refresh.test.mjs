@@ -114,14 +114,14 @@ test("a page of a company's list never repeats allowPaidRefresh", async (t) => {
 });
 
 const DAY = 86_400;
-const companyConflict = (cachedProfileAgeSeconds) => () => ({
+const conflict = (cachedProfileAgeSeconds) => () => ({
   status: 409,
   body: { code: 409, name: "Conflict", description: "A fresh profile could not be fetched", reason: "freshness_conflict", cachedProfileAgeSeconds },
   headers: headers(0, "req-409c"),
 });
 
 test("a 409 of a company whose copy is within 30 days tells how to accept it and when to allow the paid lookup", async (t) => {
-  const { client } = await setup(t, companyConflict(30 * DAY));
+  const { client } = await setup(t, conflict(30 * DAY));
 
   const result = await client.callTool({ name: COMPANY_TOOL, arguments: { url: COMPANY_URL, maxAgeSeconds: 60 } });
 
@@ -133,7 +133,7 @@ test("a 409 of a company whose copy is within 30 days tells how to accept it and
 });
 
 test("a 409 of a company whose copy is older than 30 days says that the live lookup did not succeed and offers no paid one", async (t) => {
-  const { client } = await setup(t, companyConflict(40 * DAY));
+  const { client } = await setup(t, conflict(40 * DAY));
 
   const result = await client.callTool({ name: COMPANY_TOOL, arguments: { url: COMPANY_URL } });
 
@@ -145,7 +145,7 @@ test("a 409 of a company whose copy is older than 30 days says that the live loo
 });
 
 test("a 409 of a company without the age asks to raise maxAgeSeconds", async (t) => {
-  const { client } = await setup(t, companyConflict(undefined));
+  const { client } = await setup(t, conflict(undefined));
 
   const result = await client.callTool({ name: COMPANY_TOOL, arguments: { url: COMPANY_URL, maxAgeSeconds: 60 } });
 
@@ -156,11 +156,34 @@ test("a 409 of a company without the age asks to raise maxAgeSeconds", async (t)
 });
 
 test("a 409 of a person whose copy is older than 30 days still tells when to allow the paid lookup", async (t) => {
-  const { client } = await setup(t, companyConflict(40 * DAY));
+  const { client } = await setup(t, conflict(40 * DAY));
 
   const result = await client.callTool({ name: PERSON_TOOL, arguments: { profile: "jane", maxAgeSeconds: 60 } });
 
   assert.ok(result.content[0].text.includes('set allowPaidRefresh to "true"'));
+});
+
+test("a 409 of a person whose copy is within 180 days still tells when to allow the paid lookup, since the server does not know the country", async (t) => {
+  const { client } = await setup(t, conflict(180 * DAY));
+
+  const result = await client.callTool({ name: PERSON_TOOL, arguments: { profile: "jane", maxAgeSeconds: 60 } });
+
+  assert.equal(
+    result.content[0].text,
+    'No stored copy is as fresh as you asked. The newest is 180 days old (15552000 s). To accept it, set maxAgeSeconds to 15638400. If the user wants fresher data and accepts that it costs more, set allowPaidRefresh to "true". If it was already "true", the live lookup did not succeed: try again later. (credits charged: 0, request id: req-409c)',
+  );
+});
+
+test("a 409 of a person whose copy is older than 180 days says that the live lookup did not succeed and offers no paid one", async (t) => {
+  const { client } = await setup(t, conflict(181 * DAY));
+
+  const result = await client.callTool({ name: PERSON_TOOL, arguments: { profile: "jane" } });
+
+  assert.equal(result.isError, true);
+  assert.equal(
+    result.content[0].text,
+    "The newest stored copy is 181 days old (15638400 s), and a live lookup did not succeed. Try again later, or set maxAgeSeconds to 15724800 to accept the stored copy. (credits charged: 0, request id: req-409c)",
+  );
 });
 
 test("a 409 of a person tells how to accept the stored copy and when to allow the paid lookup", async (t) => {

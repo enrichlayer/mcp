@@ -266,6 +266,17 @@ test("a cursor of the posts archive repeats its page of the archive and nothing 
   }
 });
 
+test("a cursor of a job names it by exactly one of url and jobId", () => {
+  const url = "https://www.linkedin.com/jobs/view/4000000001";
+  const good = { v: 2, t: "j", a: { url }, p: "description", o: 40, h: "AbCdEfGh" };
+
+  assert.deepEqual(readCursor(encodeCursor(good)), good);
+  assert.deepEqual(readCursor(encodeCursor({ ...good, a: { jobId: "j1_example" } })), { ...good, a: { jobId: "j1_example" } });
+  assert.equal(readCursor(encodeCursor({ ...good, a: {} })), null);
+  assert.equal(readCursor(encodeCursor({ ...good, a: { jobId: " " } })), null);
+  assert.equal(readCursor(encodeCursor({ ...good, a: { url, jobId: "j1_example" } })), null);
+});
+
 test("a cursor into one item of a list never reads another item after the list shifts", () => {
   const data = bigPerson({ roles: 3 });
   data.experience[0] = { ...data.experience[0], title: "Director", description: `Director work. ${"d".repeat(30000)}` };

@@ -3,8 +3,9 @@ import { TokenExchangeError } from "./auth/exchange.js";
 import { V3ApiError, V3InterruptedError, V3NetworkError, V3TimeoutError } from "./client.js";
 
 const DAY_SECONDS = 86_400;
-// The API looks a company up live, at no extra cost, when its stored copy is older than this.
-const COMPANY_PROMISE_SECONDS = 30 * DAY_SECONDS;
+// The API does a live lookup, at no extra cost, when the stored copy is older than this. For people it is the longest promise:
+// 90 days in the US and 180 days elsewhere, and a 409 does not tell the country.
+const PROMISE_SECONDS: Record<string, number> = { "/v3/company": 30 * DAY_SECONDS, "/v3/person": 180 * DAY_SECONDS };
 export const SUPPORT_EMAIL = "support@enrichlayer.com";
 
 export const CUT_OFF_ADVICE =
@@ -50,7 +51,7 @@ function apiErrorMessage(error: V3ApiError, hosted: boolean, signedIn: boolean):
   if (error.status === 404 && error.path === "/v3/job") return `Not found: ${reason}. Check the job URL or the jobId.`;
   if (error.status === 404)
     return `Not found: ${reason}. Check the identifier (URL, username, email or domain), or look it up by another identifier.`;
-  if (error.status === 409 && error.path === "/v3/company" && typeof age === "number" && age > COMPANY_PROMISE_SECONDS)
+  if (error.status === 409 && typeof age === "number" && age > PROMISE_SECONDS[error.path])
     return `The newest stored copy is ${Math.floor(age / DAY_SECONDS)} days old (${age} s), and a live lookup did not succeed. Try again later, or set maxAgeSeconds to ${age + DAY_SECONDS} to accept the stored copy.`;
   if (error.status === 409) {
     // The API sends one text for every 409, also when no live lookup was tried, so it is not repeated here.
