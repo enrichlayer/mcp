@@ -2,13 +2,13 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.enrichlayer/mcp-server-v3",
   "title": "Enrich Layer v3",
-  "description": "Person and company profiles, people and company search, company posts, work emails, email checks",
+  "description": "Person and company profiles, people and company search, posts, jobs, work emails, email checks",
   "repository": {
     "url": "https://github.com/enrichlayer/mcp",
     "source": "github"
   },
   "websiteUrl": "https://enrichlayer.com",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "remotes": [
     {
       "type": "streamable-http",
@@ -19,7 +19,7 @@
     {
       "registryType": "npm",
       "identifier": "@enrichlayer/mcp-server-v3",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "transport": {
         "type": "stdio"
       },

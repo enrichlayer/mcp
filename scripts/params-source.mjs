@@ -45,7 +45,7 @@ const BODY_MAXIMUMS = { "/v3/person/search": { pageSize: 25 } };
 export const BODY_DESCRIPTIONS = {
   "/v3/person/search": {
     filters:
-      'At least one field. Fields are ANDed; a list matches any of its values. Text fields (`firstName`, `lastName`, `headline`, `about`, `skills`, `industries`, `interests`, and `title`, `description`, `name` inside `currentRole`, `pastRole`, `education`) take a Boolean expression: words, "quoted phrases" (a quoted phrase matches the whole value), parentheses, `OR`, `AND` (implied between words), `NOT` or `-` right before a word, for example `data engineer -intern`; operators need a space on each side. All fields inside `currentRole`, `pastRole` or `education` must hold for the same position or school. Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. `currentRole.company` takes `name`, `domain`, `profileUrl` and more; `pastRole.company` takes only `name` and `profileUrl`. To find who holds a role at a company, set `currentRole` with `title` and `company.name`: `company.domain` finds fewer people, sometimes none.',
+      'At least one field. Fields are ANDed; a list matches any of its values. Text fields (`firstName`, `lastName`, `headline`, `about`, `skills`, `industries`, `interests`, and `title`, `description`, `name` inside `currentRole`, `pastRole`, `education`) take a Boolean expression: words, "quoted phrases" (a quoted phrase matches the whole value), parentheses, `OR`, `AND` (implied between words), `NOT` or `-` right before a word, for example `data engineer -intern`; operators need a space on each side. All fields inside `currentRole`, `pastRole` or `education` must hold for the same position or school. Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. `currentRole.company` takes `name`, `domain`, `profileUrl` and more; `pastRole.company` takes only `name` and `profileUrl`. To find who holds a role at a company, set `currentRole` with `title` and `company.name`, or `company.domain` when other companies share the name. If a domain finds few people, try the name.',
     exclude:
       "Leaves people out; each list works on its own. Allowed: `personId` (teasers already seen), `location`, `languages`, `education.school.profileUrl`, `currentRole.company` (`profileUrl`, `domain`, `companyType`, `location`; no `title`, no `name`), `pastRole.company.profileUrl`. Not allowed here: `profileUrl`.",
     pageSize: "Results per page: default 10, at most 25. 0 returns only `totalCount`, the number of people who match.",
@@ -103,10 +103,10 @@ export const QUERY_LEFT_OUT = { "/v3/person": ["phoneNumber", "personalEmail", "
 export const QUERY_DEFAULTS = { "/v3/company/posts": { pageSize: 25 } };
 
 // A sentence a tool adds to what the API says about a parameter.
+const PAID_REFRESH_NOTE = 'Set it to "true" only when the user asked for fresher data and accepts that the call costs more.';
 const QUERY_NOTES = {
-  "/v3/person": {
-    allowPaidRefresh: 'Set it to "true" only when the user asked for fresher data and accepts that the call costs more.',
-  },
+  "/v3/person": { allowPaidRefresh: PAID_REFRESH_NOTE },
+  "/v3/company": { allowPaidRefresh: PAID_REFRESH_NOTE },
 };
 
 const SEVERAL_IDENTIFIERS_SENTENCE = /\s*If several identifiers are given[^.]*(?:\.|$)\s*/g;

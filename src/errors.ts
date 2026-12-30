@@ -3,6 +3,8 @@ import { TokenExchangeError } from "./auth/exchange.js";
 import { V3ApiError, V3InterruptedError, V3NetworkError, V3TimeoutError } from "./client.js";
 
 const DAY_SECONDS = 86_400;
+// The API looks a company up live, at no extra cost, when its stored copy is older than this.
+const COMPANY_PROMISE_SECONDS = 30 * DAY_SECONDS;
 export const SUPPORT_EMAIL = "support@enrichlayer.com";
 
 export const CUT_OFF_ADVICE =
@@ -45,9 +47,12 @@ function apiErrorMessage(error: V3ApiError, hosted: boolean, signedIn: boolean):
     const fix = hosted ? "reconnect and sign in with a key that can" : "use a key that can";
     return `Access denied for ${error.path}: ${reason}. This key or its account cannot use this endpoint; ${fix}, or contact ${SUPPORT_EMAIL}.`;
   }
+  if (error.status === 404 && error.path === "/v3/job") return `Not found: ${reason}. Check the job URL or the jobId.`;
   if (error.status === 404)
     return `Not found: ${reason}. Check the identifier (URL, username, email or domain), or look it up by another identifier.`;
-  if (error.status === 409 && error.path === "/v3/person") {
+  if (error.status === 409 && error.path === "/v3/company" && typeof age === "number" && age > COMPANY_PROMISE_SECONDS)
+    return `The newest stored copy is ${Math.floor(age / DAY_SECONDS)} days old (${age} s), and a live lookup did not succeed. Try again later, or set maxAgeSeconds to ${age + DAY_SECONDS} to accept the stored copy.`;
+  if (error.status === 409) {
     // The API sends one text for every 409, also when no live lookup was tried, so it is not repeated here.
     // The copy gets older until the next call, so its exact age would be refused again: accept a day more.
     const accept =
@@ -55,13 +60,6 @@ function apiErrorMessage(error: V3ApiError, hosted: boolean, signedIn: boolean):
         ? `The newest is ${Math.floor(age / DAY_SECONDS)} days old (${age} s). To accept it, set maxAgeSeconds to ${age + DAY_SECONDS}.`
         : "To accept an older copy, raise maxAgeSeconds.";
     return `No stored copy is as fresh as you asked. ${accept} If the user wants fresher data and accepts that it costs more, set allowPaidRefresh to "true". If it was already "true", the live lookup did not succeed: try again later.`;
-  }
-  if (error.status === 409) {
-    const cached =
-      typeof age === "number"
-        ? ` The newest cached copy is ${Math.floor(age / DAY_SECONDS)} days old (${age} s). Call again later, or set maxAgeSeconds to at least ${age} to accept it.`
-        : " Call again later, or raise maxAgeSeconds to accept an older cached copy.";
-    return `No copy is fresh enough and a live lookup did not succeed: ${reason}.${cached}`;
   }
   if (error.status === 410)
     return `The search ended: ${reason}. Call again without \`nextToken\`, with the filters you want.`;

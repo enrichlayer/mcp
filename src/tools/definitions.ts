@@ -18,6 +18,7 @@ export interface ToolDef {
 
 const PERSON_IDENTIFIERS = ["profile", "personId", "email", "github"];
 const COMPANY_IDENTIFIERS = ["url", "domain"];
+const JOB_IDENTIFIERS = ["url", "jobId"];
 
 function isGiven(value: unknown): boolean {
   return typeof value === "string" ? value.trim() !== "" : value !== undefined;
@@ -48,17 +49,11 @@ const RESULT = `${RESULT_SHAPE} ${MORE_IS_CHARGED}`;
 
 const SECTIONS = "Ask only for the sections you need: each one adds data, and most add to the cost.";
 
-const FRESHNESS = [
+const freshness = (promise: string) => [
   "`maxAgeSeconds` is the oldest stored copy you accept.",
-  "Leave it out unless the user asks for fresher data: we keep profiles within 90 days for people in the US and 180 days for everyone else, at no extra cost.",
+  `Leave it out unless the user asks for fresher data: we keep ${promise}, at no extra cost.`,
   "If our copy is within that promise but older than `maxAgeSeconds`, the call fails with a free 409.",
   "With `allowPaidRefresh: \"true\"` it does a live lookup instead, which costs more and can take up to 5 minutes; set it only when the user asked for fresher data and accepts the cost.",
-  CUT_OFF_ADVICE,
-].join(" ");
-
-const COMPANY_FRESHNESS = [
-  "`maxAgeSeconds` is the oldest cached copy you accept (default 30 days, usually answered in seconds).",
-  "A small value starts a live lookup, which is slower and costs more: it can take up to 5 minutes and run past the time limit of the MCP client.",
   CUT_OFF_ADVICE,
 ].join(" ");
 
@@ -88,7 +83,7 @@ export const toolDefs: ToolDef[] = [
       "Optional sections: `socialLink`, `workEmail`, `careerInsight` (skills), `developerProfile`, `activities` (recent posts).",
       SECTIONS,
       "`workEmail` returns only addresses validated as deliverable. To find someone's work email from a profile URL, pass `profile` and `workEmail: \"include\"`: if no entry in `contactInformation.emails` has `type: \"work\"`, no work email was found here, and enrichlayer_work_contact_find with the person's name and company domain may still find candidates.",
-      FRESHNESS,
+      freshness("profiles within 90 days for people in the US and 180 days for everyone else"),
       RESULT,
     ].join(" "),
     checkParams: exactlyOneOf(PERSON_IDENTIFIERS),
@@ -103,7 +98,7 @@ export const toolDefs: ToolDef[] = [
       "Pass exactly one identifier: `url` (LinkedIn company or showcase page URL) or `domain` (website domain, such as microsoft.com).",
       "Optional sections: `funding`, `exits`, `acquisitions`, `extra`, `activities`.",
       SECTIONS,
-      COMPANY_FRESHNESS,
+      freshness("company profiles within 30 days"),
       RESULT,
     ].join(" "),
     checkParams: exactlyOneOf(COMPANY_IDENTIFIERS),
@@ -136,6 +131,22 @@ export const toolDefs: ToolDef[] = [
       "For a match's full profile, pass its LinkedIn URL as `url`, or its `domain.resolved` as `domain`, to enrichlayer_company_enrich: the URL names exactly this match, while a domain shared with a parent or sister company returns the company the domain belongs to, and a match can have no domain.",
       RESULT,
     ].join(" "),
+  },
+  {
+    name: "enrichlayer_job_enrich",
+    title: "Job Enrich",
+    path: "/v3/job",
+    returns: "object",
+    description: [
+      "Get one job posting for sales, recruiting and market research: title, description, company, location, status, salary and, when the posting names one, the recruiter's name and profile URL.",
+      "Pass exactly one identifier: `url` (LinkedIn job URL, such as https://www.linkedin.com/jobs/view/4485755529) or `jobId` (from an earlier answer of this tool).",
+      "It looks up one known posting; it does not search or list jobs.",
+      "A closed posting is still returned, with `status` \"closed\". A posting that is not found is not charged.",
+      "A description too long for one answer is named in `more`.",
+      DATA_SOURCES,
+      RESULT,
+    ].join(" "),
+    checkParams: exactlyOneOf(JOB_IDENTIFIERS),
   },
   {
     name: "enrichlayer_people_search",
@@ -217,7 +228,6 @@ export const moreToolDef = {
     "Read one page of a list that an earlier Enrich Layer answer left out because of its size.",
     "Pass a `cursor` from that answer's `more`, or the `nextCursor` or `restartCursor` of a page, exactly as it was returned.",
     "Every call is a new lookup of the same profile, read from the cached copy and asking only for the section that holds the list, and it is charged like that lookup: `creditCost` of the page is what was charged.",
-    "For the few companies the source can serve only live, a page costs more.",
     `A page holds whole items in their original order (time series oldest first) and is never longer than ${LIMIT} bytes; \`nextCursor\` is null after the last page.`,
     "Calling the same cursor again returns the same page and is charged again.",
     "If the list changed since the earlier pages, the page says so and gives `restartCursor` to read it again from the start.",
@@ -232,6 +242,7 @@ const LONG_INPUT_ADVICE: Record<string, string> = {
   url: "pass the page URL without tracking parameters",
   profile: "pass the profile URL without tracking parameters, or the username",
   github: "pass the username, or the profile URL without tracking parameters",
+  jobId: "pass the jobId exactly as enrichlayer_job_enrich returned it",
   personId: "pass the personId exactly as enrichlayer_people_search returned it",
   email: "pass a single email address",
   q: "pass a shorter name or domain",

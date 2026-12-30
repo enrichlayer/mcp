@@ -71,7 +71,7 @@ test("a call of a name that was never a tool lists the tools of this server", as
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "This server has no tool with that name. Its tools are enrichlayer_people_profile_enrich, enrichlayer_company_enrich, enrichlayer_company_posts, enrichlayer_company_search, enrichlayer_people_search, enrichlayer_company_logo_search, enrichlayer_work_contact_find, enrichlayer_contact_validate, enrichlayer_credits_check, enrichlayer_rate_limits_check and enrichlayer_results_more. Nothing was looked up or charged.",
+    "This server has no tool with that name. Its tools are enrichlayer_people_profile_enrich, enrichlayer_company_enrich, enrichlayer_company_posts, enrichlayer_company_search, enrichlayer_job_enrich, enrichlayer_people_search, enrichlayer_company_logo_search, enrichlayer_work_contact_find, enrichlayer_contact_validate, enrichlayer_credits_check, enrichlayer_rate_limits_check and enrichlayer_results_more. Nothing was looked up or charged.",
   );
   assert.equal(api.requests.length, 0);
 });
@@ -84,7 +84,7 @@ test("a name that is an Object.prototype key is answered like any other unknown 
   assert.equal(result.isError, true);
   assert.equal(
     result.content[0].text,
-    "This server has no tool with that name. Its tools are enrichlayer_people_profile_enrich, enrichlayer_company_enrich, enrichlayer_company_posts, enrichlayer_company_search, enrichlayer_people_search, enrichlayer_company_logo_search, enrichlayer_work_contact_find, enrichlayer_contact_validate, enrichlayer_credits_check, enrichlayer_rate_limits_check and enrichlayer_results_more. Nothing was looked up or charged.",
+    "This server has no tool with that name. Its tools are enrichlayer_people_profile_enrich, enrichlayer_company_enrich, enrichlayer_company_posts, enrichlayer_company_search, enrichlayer_job_enrich, enrichlayer_people_search, enrichlayer_company_logo_search, enrichlayer_work_contact_find, enrichlayer_contact_validate, enrichlayer_credits_check, enrichlayer_rate_limits_check and enrichlayer_results_more. Nothing was looked up or charged.",
   );
 });
 
@@ -109,9 +109,9 @@ test("the list of v2 tools holds the 25 tools of the v2 server and the v3 tools 
     enrich_disposable_email: ["enrichlayer_contact_validate"],
     enrich_school_profile: [],
     enrich_student_list: ["enrichlayer_people_search"],
-    enrich_job_profile: [],
+    enrich_job_profile: ["enrichlayer_job_enrich"],
     enrich_job_search: [],
-    enrich_job_count: [],
+    enrich_job_count: ["enrichlayer_company_enrich"],
     enrich_company_search: ["enrichlayer_company_search"],
     enrich_person_search: ["enrichlayer_people_search"],
     enrich_credit_balance: ["enrichlayer_credits_check"],

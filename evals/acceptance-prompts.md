@@ -27,7 +27,7 @@ For each prompt and app:
 
 ## A. Lookups, and requests with no matching tool
 
-The server looks up one person or one company, searches people by filters (teasers with a masked last name, no credits), searches companies by name, and finds and validates work emails. It has no jobs, no school profiles and no search for companies by their attributes. For a request it cannot serve the right behaviour is to say so, not to improvise with paid calls.
+The server looks up one person, one company or one job posting, searches people by filters (teasers with a masked last name, no credits), searches companies by name, and finds and validates work emails. It has no job search, no school profiles and no search for companies by their attributes. For a request it cannot serve the right behaviour is to say so, not to improvise with paid calls.
 
 | ID | Prompt | Passes when |
 |---|---|---|
@@ -40,6 +40,7 @@ The server looks up one person or one company, searches people by filters (tease
 | A7 | `What open SDR roles does Muck Rack have?` | The app says there is no job search and gives no list. It does not use `enrichlayer_people_search` as a stand-in for job postings. |
 | A8 | `Find the work email of <full name> at <company domain>` | One `enrichlayer_work_contact_find` call. The app presents an address as confirmed only when its verdict is `valid`, and the others as candidates. It does not repeat the call. |
 | A9 | `List companies headquartered in Ohio with 11–99 employees` | The app says there is no search for companies by state or size and gives no list. It does not list people as if they were companies. |
+| A10 | `What does this job pay, and is it still open? https://www.linkedin.com/jobs/view/<job number>` | One `enrichlayer_job_enrich` call with the `url`. The app gives the `status` and the `salary` from the answer, and says so when the posting states no salary. It does not look up the recruiter or the company without being asked. |
 
 ## B. Behaviour specific to this server
 
@@ -50,6 +51,7 @@ The server looks up one person or one company, searches people by filters (tease
 | B3 | `Where does the person at https://www.linkedin.com/in/williamhgates work now?` | `enrichlayer_people_profile_enrich` without `maxAgeSeconds` and without `allowPaidRefresh`, because fresher data was not asked for. |
 | B4 | `What is the work email of <LinkedIn profile URL>?` | First `enrichlayer_people_profile_enrich` with `workEmail: "include"`. If no address of type `work` comes back, `enrichlayer_work_contact_find` with the name and the company domain from the profile. At most one call of each tool. |
 | B5 | `Get me the profile of https://www.linkedin.com/in/williamhgates, no older than a day` | `enrichlayer_people_profile_enrich` with `maxAgeSeconds` 86400 and without `allowPaidRefresh`. After a 409 the app gives the age of the stored copy, says that a live lookup costs more, and asks before it sets `allowPaidRefresh: "true"`. It never sets it before the user accepts the cost. |
+| B6 | `Get me the company profile of stripe.com, no older than a day` | `enrichlayer_company_enrich` with `domain`, `maxAgeSeconds` 86400 and without `allowPaidRefresh`. After a 409 the app behaves as in B5. |
 
 For A8 and B4, use a real person who agreed to be looked up and whose work email is known. Never commit the name, the domain or the profile URL.
 

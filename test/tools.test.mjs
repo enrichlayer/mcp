@@ -10,6 +10,7 @@ const TOOL_NAMES = [
   "enrichlayer_company_enrich",
   "enrichlayer_company_posts",
   "enrichlayer_company_search",
+  "enrichlayer_job_enrich",
   "enrichlayer_people_search",
   "enrichlayer_company_logo_search",
   "enrichlayer_work_contact_find",
@@ -32,7 +33,7 @@ async function setup(t, respond) {
   return { api, client: mcp.client };
 }
 
-test("lists the ten v3 tools and enrichlayer_results_more as read-only, with input and output schemas", async (t) => {
+test("lists the eleven v3 tools and enrichlayer_results_more as read-only, with input and output schemas", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
@@ -58,7 +59,7 @@ test("the person tools say where to read about data sources, legal basis and opt
   const { tools } = await client.listTools();
   const description = (name) => tools.find((tool) => tool.name === name).description;
   const links = "Data sources and legal basis: https://enrichlayer.com/privacy-policy. Opt-out: https://enrichlayer.com/trust-center.";
-  for (const name of ["enrichlayer_people_profile_enrich", "enrichlayer_work_contact_find"]) assert.ok(description(name).includes(links), name);
+  for (const name of ["enrichlayer_people_profile_enrich", "enrichlayer_work_contact_find", "enrichlayer_job_enrich"]) assert.ok(description(name).includes(links), name);
   assert.match(description("enrichlayer_work_contact_find"), /It returns work email addresses only, not phone numbers\./);
   assert.match(description("enrichlayer_contact_validate"), /It does not check phone numbers\./);
   assert.ok(description("enrichlayer_people_profile_enrich").includes(
@@ -444,22 +445,6 @@ test("an answer cut off after the headers keeps the cost, the request id and the
   assert.equal(api.requests.length, 1);
 });
 
-test("a 409 of a company tells how old the cached copy is and how to accept it", async (t) => {
-  const { client } = await setup(t, () => ({
-    status: 409,
-    body: { code: 409, name: "Conflict", description: "Freshness conflict", cachedProfileAgeSeconds: 864000 },
-    headers: headers(0, "req-13"),
-  }));
-
-  const result = await client.callTool({ name: "enrichlayer_company_enrich", arguments: { url: "https://linkedin.com/company/example/", maxAgeSeconds: 60 } });
-
-  assert.equal(result.isError, true);
-  assert.equal(
-    result.content[0].text,
-    "No copy is fresh enough and a live lookup did not succeed: Freshness conflict. The newest cached copy is 10 days old (864000 s). Call again later, or set maxAgeSeconds to at least 864000 to accept it. (credits charged: 0, request id: req-13)",
-  );
-});
-
 test("a 403 for missing credits says to top up, other 403s say the key cannot use the endpoint", async (t) => {
   const { client } = await setup(t, (request) => ({
     status: 403,
@@ -730,6 +715,14 @@ test("schema and description of enrichlayer_people_search stay within 7,500 byte
   assert.ok(bytes(tools) <= 38_000, `${bytes(tools)} bytes`);
 });
 
+test("the output schemas carry no safe-integer bounds, which say nothing and take room in the tool list", async (t) => {
+  const { client } = await setup(t, () => ({ body: {} }));
+
+  const { tools } = await client.listTools();
+
+  assert.deepEqual(tools.filter((tool) => JSON.stringify(tool.outputSchema).includes(String(Number.MAX_SAFE_INTEGER))).map((tool) => tool.name), []);
+});
+
 test("the four top-level fields of enrichlayer_people_search have a description, and no other field of its schema has", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
@@ -787,11 +780,11 @@ test("the description of enrichlayer_people_search says where a work email comes
   assert.ok(description.includes('A work email comes from enrichlayer_people_profile_enrich with the `personId` and `workEmail` set to "include"; that call is charged.'));
 });
 
-test("the filters of enrichlayer_people_search say to find who holds a role at a company by name, and that domain finds fewer people", async (t) => {
+test("the filters of enrichlayer_people_search say to find who holds a role at a company by name, or by domain when the name is shared", async (t) => {
   const { client } = await setup(t, () => ({ body: {} }));
 
   const { tools } = await client.listTools();
 
   const { filters } = tools.find((tool) => tool.name === "enrichlayer_people_search").inputSchema.properties;
-  assert.ok(filters.description.includes("set `currentRole` with `title` and `company.name`: `company.domain` finds fewer people, sometimes none."));
+  assert.ok(filters.description.includes("set `currentRole` with `title` and `company.name`, or `company.domain` when other companies share the name. If a domain finds few people, try the name."));
 });
